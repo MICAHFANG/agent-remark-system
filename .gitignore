@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.ars/
+*.db
+*.db-wal
+*.db-shm
+*.tsbuildinfo
+.DS_Store
+.vite/
