@@ -1,8 +1,28 @@
 {
   "name": "agent-remark-system",
   "version": "0.1.0",
+  "description": "Local-first, zero-intrusion visual & video review annotation system for AI coding agents",
+  "license": "MIT",
   "private": true,
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MICAHFANG/agent-remark-system.git"
+  },
+  "homepage": "https://github.com/MICAHFANG/agent-remark-system#readme",
+  "bugs": {
+    "url": "https://github.com/MICAHFANG/agent-remark-system/issues"
+  },
+  "keywords": [
+    "ai-agent",
+    "coding-agent",
+    "visual-review",
+    "annotation",
+    "video-review",
+    "sqlite",
+    "cli",
+    "developer-tools"
+  ],
   "scripts": {
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
