@@ -259,6 +259,38 @@
   color: var(--ink);
 }
 
+.ars-icon-btn.active {
+  background: var(--bg-elevated);
+  color: var(--ink-white);
+  border: 1px solid var(--rule-hairline);
+}
+
+.ars-btn-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(245, 245, 245, 0.28);
+  color: var(--ink);
+}
+
+.ars-dim-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.ars-dim-input::-webkit-inner-spin-button,
+.ars-dim-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 .ars-route-pill {
   display: inline-flex;
   align-items: center;
@@ -391,4 +423,80 @@
 
 .ars-popover-in {
   animation: ars-popover-in 180ms ease-out;
+}
+
+/* Directional Composer Entrance & Anchor Beacon Pulse */
+@keyframes ars-enter-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ars-enter-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ars-enter-from-top {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ars-enter-from-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ars-composer-enter-right {
+  animation: ars-enter-from-left 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ars-composer-enter-left {
+  animation: ars-enter-from-right 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ars-composer-enter-bottom {
+  animation: ars-enter-from-top 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ars-composer-enter-top {
+  animation: ars-enter-from-bottom 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes ars-beacon-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.9);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.8);
+    opacity: 0;
+  }
+}
+
+.ars-beacon-ring {
+  animation: ars-beacon-ring 1.6s ease-out infinite;
 }

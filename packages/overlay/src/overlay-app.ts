@@ -5,6 +5,14 @@ import {
 } from './anchor';
 import { ArsOverlayClient, resolveOverlayConfig } from './api';
 import {
+  computeSmartPopoverPosition,
+  detectCommandTrigger,
+  stripCommandTrigger,
+  type AnchorBox,
+  type CommandMenuKind,
+  type CommandTriggerMatch,
+} from './composer-utils';
+import {
   getCurrentRoute,
   installRouteObserver,
   routesMatch,
@@ -56,6 +64,7 @@ const ICONS = {
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   refresh: 'M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16M16 16h5v5',
   close: 'M18 6 6 18M6 6l12 12',
+  plus: 'M12 5v14M5 12h14',
   image: 'M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2ZM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM21 15l-5-5L5 21',
   check: 'M20 6 9 17l-5-5',
   rotateCcw: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5',
@@ -175,6 +184,13 @@ export class ArsOverlayApp {
   private draftImages: PendingImage[] = [];
   private composerError: string | null = null;
   private submitting = false;
+  private commandMenu: {
+    kind: CommandMenuKind;
+    activeIndex: number;
+    trigger: CommandTriggerMatch | null;
+  } | null = null;
+  private isImeComposing = false;
+  private composerJustOpened = false;
 
   private detailBusy = false;
   private detailError: string | null = null;
@@ -183,6 +199,8 @@ export class ArsOverlayApp {
 
   private previousDocCursor = '';
   private pinSyncRaf: number | null = null;
+  private cursorRaf: number | null = null;
+  private pendingCursorPos: { x: number; y: number } | null = null;
   private pinElements = new Map<string, { box: HTMLDivElement; remark: RemarkWithRelations }>();
   private cleanupFns: Array<() => void> = [];
   private destroyed = false;
@@ -190,6 +208,12 @@ export class ArsOverlayApp {
 
   // Persistent composer sub-elements so typing isn't interrupted during re-renders
   private composerTextareaEl: HTMLTextAreaElement | null = null;
+  private composerCardEl: HTMLDivElement | null = null;
+  private composerBeaconEl: HTMLDivElement | null = null;
+  private composerTetherSvgEl: SVGSVGElement | null = null;
+  private composerTetherPathEl: SVGPathElement | null = null;
+  private composerTetherEndDotEl: SVGCircleElement | null = null;
+  private composerCmdMenuEl: HTMLDivElement | null = null;
 
   constructor(config: OverlayConfig) {
     this.config = config;
@@ -306,9 +330,18 @@ export class ArsOverlayApp {
     // 2. Keyboard Shortcuts
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (e.isComposing || this.isImeComposing) {
+          return;
+        }
         if (this.lightboxUrl) {
           this.lightboxUrl = null;
           this.renderLightbox();
+          return;
+        }
+        if (this.commandMenu) {
+          this.commandMenu = null;
+          this.renderCommandMenu();
+          this.renderComposerMetaPills();
           return;
         }
         if (this.draft) {
@@ -395,7 +428,7 @@ export class ArsOverlayApp {
 
       const anchor = createWebElementAnchor(el);
       const previewLabel = anchor.sectionTitle || anchor.selector;
-      this.openComposer({ anchor, previewLabel });
+      this.openComposer({ anchor, previewLabel, liveElement: el });
     };
 
     document.addEventListener('mousemove', onMouseMove, true);
@@ -405,12 +438,15 @@ export class ArsOverlayApp {
       document.removeEventListener('click', onClickCapture, true);
     });
 
-    // 4. Scroll & Resize Pin Sync
+    // 4. Scroll & Resize Pin + Composer Sync
     const schedulePinSync = () => {
       if (this.pinSyncRaf !== null) return;
       this.pinSyncRaf = window.requestAnimationFrame(() => {
         this.pinSyncRaf = null;
         this.syncPinPositions();
+        if (this.draft) {
+          this.positionComposer(false);
+        }
       });
     };
     window.addEventListener('scroll', schedulePinSync, { passive: true });
@@ -473,6 +509,58 @@ export class ArsOverlayApp {
     };
     window.addEventListener('message', onMessage);
     this.cleanupFns.push(() => window.removeEventListener('message', onMessage));
+
+    // 6. Iframe Cursor Telemetry for Workbench Rulers
+    let isEmbeddedFrame = false;
+    try {
+      isEmbeddedFrame = Boolean(window.parent && window.parent !== window);
+    } catch {
+      isEmbeddedFrame = true;
+    }
+
+    if (isEmbeddedFrame) {
+      const onDocCursorMove = (e: MouseEvent) => {
+        this.pendingCursorPos = { x: e.clientX, y: e.clientY };
+        if (this.cursorRaf !== null) return;
+        this.cursorRaf = window.requestAnimationFrame(() => {
+          this.cursorRaf = null;
+          if (this.destroyed || !this.pendingCursorPos) return;
+          const pos = this.pendingCursorPos;
+          this.pendingCursorPos = null;
+          this.postToWorkbench({
+            source: 'ars-overlay',
+            type: 'ars:cursor-move',
+            payload: pos,
+          });
+        });
+      };
+
+      const onDocCursorLeave = () => {
+        this.pendingCursorPos = null;
+        if (this.cursorRaf !== null) {
+          window.cancelAnimationFrame(this.cursorRaf);
+          this.cursorRaf = null;
+        }
+        if (this.destroyed) return;
+        this.postToWorkbench({
+          source: 'ars-overlay',
+          type: 'ars:cursor-leave',
+          payload: {},
+        });
+      };
+
+      document.addEventListener('mousemove', onDocCursorMove, { passive: true });
+      document.addEventListener('mouseleave', onDocCursorLeave, { passive: true });
+      this.cleanupFns.push(() => {
+        document.removeEventListener('mousemove', onDocCursorMove);
+        document.removeEventListener('mouseleave', onDocCursorLeave);
+        if (this.cursorRaf !== null) {
+          window.cancelAnimationFrame(this.cursorRaf);
+          this.cursorRaf = null;
+        }
+        this.pendingCursorPos = null;
+      });
+    }
   }
 
   private setMode(next: OverlayMode): void {
@@ -488,6 +576,8 @@ export class ArsOverlayApp {
 
     if (next !== 'off') {
       this.draft = null;
+      this.commandMenu = null;
+      this.isImeComposing = false;
       this.activeRemarkId = null;
       this.drawerOpen = false;
       document.documentElement.style.cursor = next === 'element' ? 'crosshair' : 'crosshair';
@@ -543,11 +633,16 @@ export class ArsOverlayApp {
     this.draftImages = [];
     this.composerError = null;
     this.submitting = false;
+    this.commandMenu = null;
+    this.isImeComposing = false;
+    this.composerJustOpened = true;
     this.activeRemarkId = null;
     this.drawerOpen = false;
 
     this.renderAll();
     window.requestAnimationFrame(() => {
+      if (this.destroyed || !this.draft) return;
+      this.positionComposer(false);
       this.composerTextareaEl?.focus();
     });
   }
@@ -558,7 +653,16 @@ export class ArsOverlayApp {
     this.draftImages = [];
     this.composerError = null;
     this.submitting = false;
+    this.commandMenu = null;
+    this.isImeComposing = false;
+    this.composerJustOpened = false;
     this.composerTextareaEl = null;
+    this.composerCardEl = null;
+    this.composerBeaconEl = null;
+    this.composerTetherSvgEl = null;
+    this.composerTetherPathEl = null;
+    this.composerTetherEndDotEl = null;
+    this.composerCmdMenuEl = null;
     this.renderHoverLayer();
     this.renderComposer();
   }
@@ -857,6 +961,27 @@ export class ArsOverlayApp {
     }
   }
 
+  private getDraftViewportRect(): AnchorBox | null {
+    if (!this.draft) return null;
+    if (
+      this.draft.anchor.kind === 'web-element' &&
+      this.draft.liveElement &&
+      this.draft.liveElement.isConnected
+    ) {
+      const r = this.draft.liveElement.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) {
+        return { x: r.left, y: r.top, width: r.width, height: r.height };
+      }
+    }
+    const r = this.draft.anchor.rect;
+    return {
+      x: r.x - window.scrollX,
+      y: r.y - window.scrollY,
+      width: r.width,
+      height: r.height,
+    };
+  }
+
   private renderHoverLayer(): void {
     this.hoverLayer.replaceChildren();
 
@@ -877,17 +1002,20 @@ export class ArsOverlayApp {
     }
 
     if (this.draft) {
-      const r = this.draft.anchor.rect;
-      const outline = document.createElement('div');
-      outline.className =
-        this.draft.anchor.kind === 'web-region'
-          ? 'ars-draft-outline is-region'
-          : 'ars-draft-outline';
-      outline.style.left = `${r.x - window.scrollX}px`;
-      outline.style.top = `${r.y - window.scrollY}px`;
-      outline.style.width = `${r.width}px`;
-      outline.style.height = `${r.height}px`;
-      this.hoverLayer.appendChild(outline);
+      const vr = this.getDraftViewportRect();
+      if (vr) {
+        const outline = document.createElement('div');
+        outline.className =
+          this.draft.anchor.kind === 'web-region'
+            ? 'ars-draft-outline is-region'
+            : 'ars-draft-outline';
+        outline.setAttribute('data-role', 'draft-outline');
+        outline.style.left = `${vr.x}px`;
+        outline.style.top = `${vr.y}px`;
+        outline.style.width = `${vr.width}px`;
+        outline.style.height = `${vr.height}px`;
+        this.hoverLayer.appendChild(outline);
+      }
     }
   }
 
@@ -967,11 +1095,46 @@ export class ArsOverlayApp {
   private renderComposer(): void {
     this.composerLayer.replaceChildren();
     this.composerTextareaEl = null;
+    this.composerCardEl = null;
+    this.composerBeaconEl = null;
+    this.composerTetherSvgEl = null;
+    this.composerTetherPathEl = null;
+    this.composerTetherEndDotEl = null;
+    this.composerCmdMenuEl = null;
 
     if (!this.draft) return;
 
+    // 1. Hairline SVG connector tether
+    const ns = 'http://www.w3.org/2000/svg';
+    const tetherSvg = document.createElementNS(ns, 'svg');
+    tetherSvg.setAttribute('class', 'ars-composer-tether');
+    tetherSvg.setAttribute('aria-hidden', 'true');
+    const tetherPath = document.createElementNS(ns, 'path');
+    tetherPath.setAttribute('fill', 'none');
+    tetherPath.setAttribute('stroke', '#888888');
+    tetherPath.setAttribute('stroke-width', '1');
+    tetherPath.setAttribute('stroke-dasharray', '3 2');
+    const tetherEndDot = document.createElementNS(ns, 'circle');
+    tetherEndDot.setAttribute('r', '2.5');
+    tetherEndDot.setAttribute('fill', '#f5f5f5');
+    tetherEndDot.setAttribute('stroke', '#000000');
+    tetherEndDot.setAttribute('stroke-width', '1');
+    tetherSvg.append(tetherPath, tetherEndDot);
+    this.composerTetherSvgEl = tetherSvg;
+    this.composerTetherPathEl = tetherPath;
+    this.composerTetherEndDotEl = tetherEndDot;
+
+    // 2. Pulsing anchor beacon dot
+    const beacon = document.createElement('div');
+    beacon.className = 'ars-anchor-beacon';
+    beacon.setAttribute('data-role', 'anchor-beacon');
+    beacon.setAttribute('aria-hidden', 'true');
+    this.composerBeaconEl = beacon;
+
+    // 3. Nearest-anchor Composer Card
     const card = document.createElement('div');
     card.className = 'ars-card ars-composer';
+    card.setAttribute('data-role', 'composer-card');
     card.addEventListener('paste', (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
       if (!items) return;
@@ -987,6 +1150,20 @@ export class ArsOverlayApp {
         void this.addImageFiles(files);
       }
     });
+    card.addEventListener('mousedown', (e) => {
+      if (!this.commandMenu) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest('[data-role="composer-cmd-menu"]') ||
+        target?.closest('[data-role="composer-meta-pills"]')
+      ) {
+        return;
+      }
+      this.commandMenu = null;
+      this.renderCommandMenu();
+      this.renderComposerMetaPills();
+    });
+    this.composerCardEl = card;
 
     // Header
     const header = document.createElement('div');
@@ -1021,104 +1198,177 @@ export class ArsOverlayApp {
     header.append(titleRow, closeBtn);
     card.appendChild(header);
 
-    // Category Pills
-    const catLabel = document.createElement('span');
-    catLabel.className = 'ars-section-label';
-    catLabel.textContent = '分类';
-    card.appendChild(catLabel);
+    // Unified Single Input Container (Textarea + Thumbs + Microbar + Floating Command Menu)
+    const inputWrap = document.createElement('div');
+    inputWrap.className = 'ars-unified-input-wrap';
 
-    const catRow = document.createElement('div');
-    catRow.className = 'ars-pill-row';
-    catRow.setAttribute('data-role', 'categories');
-    for (const cat of REMARK_CATEGORIES) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className =
-        this.draftCategory === cat.value ? 'ars-pill-btn is-active' : 'ars-pill-btn';
-      btn.textContent = cat.label;
-      btn.addEventListener('click', () => {
-        this.draftCategory = cat.value;
-        this.renderComposerPills();
-      });
-      catRow.appendChild(btn);
-    }
-    card.appendChild(catRow);
+    const unifiedInput = document.createElement('div');
+    unifiedInput.className = 'ars-unified-input';
+    unifiedInput.setAttribute('data-role', 'unified-input');
 
-    // Severity Pills
-    const sevLabel = document.createElement('span');
-    sevLabel.className = 'ars-section-label';
-    sevLabel.textContent = '优先级';
-    card.appendChild(sevLabel);
-
-    const sevRow = document.createElement('div');
-    sevRow.className = 'ars-pill-row';
-    sevRow.setAttribute('data-role', 'severities');
-    for (const sev of REMARK_SEVERITIES) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      const activeClass =
-        this.draftSeverity === sev.value
-          ? sev.value === 'blocker'
-            ? 'is-active-blocker'
-            : 'is-active'
-          : '';
-      btn.className = `ars-pill-btn ${activeClass}`.trim();
-      btn.textContent = sev.label;
-      btn.addEventListener('click', () => {
-        this.draftSeverity = sev.value;
-        this.renderComposerPills();
-      });
-      sevRow.appendChild(btn);
-    }
-    card.appendChild(sevRow);
-
-    // Textarea
-    const textarea = document.createElement('textarea');
-    textarea.className = 'ars-textarea';
-    textarea.rows = 3;
-    textarea.placeholder = '描述需要修改的内容（支持 ⌘V 粘贴或拖入参考图）…';
-    textarea.value = this.draftContent;
-    textarea.addEventListener('input', () => {
-      this.draftContent = textarea.value;
+    let dragDepth = 0;
+    unifiedInput.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragDepth += 1;
+      unifiedInput.classList.add('is-dragover');
     });
-    textarea.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        void this.submitDraft();
+    unifiedInput.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      unifiedInput.classList.add('is-dragover');
+    });
+    unifiedInput.addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        unifiedInput.classList.remove('is-dragover');
       }
     });
-    this.composerTextareaEl = textarea;
-    card.appendChild(textarea);
-
-    // Image Upload / Drop Zone
-    const dropzone = document.createElement('div');
-    dropzone.className = 'ars-dropzone';
-    dropzone.addEventListener('dragover', (e) => {
+    unifiedInput.addEventListener('drop', (e: DragEvent) => {
       e.preventDefault();
-      dropzone.classList.add('is-dragover');
-    });
-    dropzone.addEventListener('dragleave', () => {
-      dropzone.classList.remove('is-dragover');
-    });
-    dropzone.addEventListener('drop', (e: DragEvent) => {
-      e.preventDefault();
-      dropzone.classList.remove('is-dragover');
+      dragDepth = 0;
+      unifiedInput.classList.remove('is-dragover');
       if (e.dataTransfer?.files?.length) {
         void this.addImageFiles(e.dataTransfer.files);
       }
     });
 
-    const dzHead = document.createElement('div');
-    dzHead.className = 'ars-dropzone-head';
-    const dzHint = document.createElement('span');
-    dzHint.className = 'ars-dropzone-hint';
-    dzHint.textContent = `支持 ⌘V 粘贴 / 拖入参考图（最多 ${MAX_ATTACHMENTS_PER_REMARK} 张）`;
+    // Borderless auto-growing textarea
+    const textarea = document.createElement('textarea');
+    textarea.className = 'ars-unified-textarea';
+    textarea.rows = 2;
+    textarea.placeholder = '描述需要修改的内容…（输入 c 选分类，p 选优先级，⌘V 粘贴图片）';
+    textarea.value = this.draftContent;
+
+    const autoGrowTextarea = () => {
+      if (textarea.scrollHeight > 0) {
+        textarea.style.height = 'auto';
+        textarea.style.height = `${Math.min(textarea.scrollHeight, 168)}px`;
+      }
+    };
+
+    const syncCommandTrigger = (composing: boolean) => {
+      const caret = textarea.selectionStart ?? textarea.value.length;
+      const match = detectCommandTrigger(textarea.value, caret, composing);
+      if (match) {
+        const isSameKind = this.commandMenu?.kind === match.kind;
+        const defaultIdx =
+          match.kind === 'category'
+            ? Math.max(0, REMARK_CATEGORIES.findIndex((c) => c.value === this.draftCategory))
+            : Math.max(0, REMARK_SEVERITIES.findIndex((s) => s.value === this.draftSeverity));
+        this.commandMenu = {
+          kind: match.kind,
+          activeIndex: isSameKind ? this.commandMenu!.activeIndex : defaultIdx,
+          trigger: match,
+        };
+        this.renderCommandMenu();
+        this.renderComposerMetaPills();
+      } else if (this.commandMenu?.trigger) {
+        this.commandMenu = null;
+        this.renderCommandMenu();
+        this.renderComposerMetaPills();
+      }
+    };
+
+    textarea.addEventListener('compositionstart', () => {
+      this.isImeComposing = true;
+      if (this.commandMenu?.trigger) {
+        this.commandMenu = null;
+        this.renderCommandMenu();
+        this.renderComposerMetaPills();
+      }
+    });
+    textarea.addEventListener('compositionend', () => {
+      this.isImeComposing = false;
+      this.draftContent = textarea.value;
+      autoGrowTextarea();
+      syncCommandTrigger(false);
+    });
+    textarea.addEventListener('input', (e: Event) => {
+      this.draftContent = textarea.value;
+      autoGrowTextarea();
+      const inputComposing = this.isImeComposing || Boolean((e as InputEvent).isComposing);
+      syncCommandTrigger(inputComposing);
+      this.positionComposer(false);
+    });
+    textarea.addEventListener('click', () => {
+      if (this.commandMenu?.trigger) {
+        syncCommandTrigger(this.isImeComposing);
+      }
+    });
+    textarea.addEventListener('keyup', (e: KeyboardEvent) => {
+      if (
+        this.commandMenu?.trigger &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')
+      ) {
+        syncCommandTrigger(this.isImeComposing);
+      }
+    });
+    textarea.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        if (this.commandMenu) {
+          this.commandMenu = null;
+          this.renderCommandMenu();
+          this.renderComposerMetaPills();
+        }
+        void this.submitDraft();
+        return;
+      }
+
+      if (!this.commandMenu) return;
+
+      const itemsCount =
+        this.commandMenu.kind === 'category'
+          ? REMARK_CATEGORIES.length
+          : REMARK_SEVERITIES.length;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.commandMenu.activeIndex = (this.commandMenu.activeIndex + 1) % itemsCount;
+        this.renderCommandMenu();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.commandMenu.activeIndex =
+          (this.commandMenu.activeIndex - 1 + itemsCount) % itemsCount;
+        this.renderCommandMenu();
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !this.isImeComposing && !e.isComposing) {
+        e.preventDefault();
+        this.applyCommandMenuSelection(this.commandMenu.activeIndex);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.commandMenu = null;
+        this.renderCommandMenu();
+        this.renderComposerMetaPills();
+      }
+    });
+    this.composerTextareaEl = textarea;
+    unifiedInput.appendChild(textarea);
+
+    // Inline thumbnails strip inside unified input
+    const thumbsContainer = document.createElement('div');
+    thumbsContainer.className = 'ars-thumbs ars-unified-thumbs';
+    thumbsContainer.setAttribute('data-role', 'composer-thumbs');
+    unifiedInput.appendChild(thumbsContainer);
+
+    // Compact bottom micro-bar inside unified input
+    const microbar = document.createElement('div');
+    microbar.className = 'ars-input-microbar';
+
+    const microLeft = document.createElement('div');
+    microLeft.className = 'ars-microbar-left';
 
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
     fileInput.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
     fileInput.multiple = true;
     fileInput.style.display = 'none';
+    fileInput.setAttribute('data-role', 'composer-file-input');
     fileInput.addEventListener('change', () => {
       if (fileInput.files?.length) {
         void this.addImageFiles(fileInput.files);
@@ -1126,23 +1376,34 @@ export class ArsOverlayApp {
       }
     });
 
-    const pickBtn = document.createElement('button');
-    pickBtn.type = 'button';
-    pickBtn.className = 'ars-btn-outline';
-    pickBtn.appendChild(createSvgIcon(ICONS.image, 13));
-    const pickText = document.createElement('span');
-    pickText.textContent = '添加图片';
-    pickBtn.appendChild(pickText);
-    pickBtn.addEventListener('click', () => fileInput.click());
+    const addImageBtn = document.createElement('button');
+    addImageBtn.type = 'button';
+    addImageBtn.className = 'ars-add-image-btn';
+    addImageBtn.setAttribute('data-role', 'composer-add-image');
+    addImageBtn.title = `上传参考图（支持 ⌘V 粘贴或拖拽，最多 ${MAX_ATTACHMENTS_PER_REMARK} 张）`;
+    addImageBtn.setAttribute('aria-label', '上传参考图');
+    addImageBtn.appendChild(createSvgIcon(ICONS.plus, 13));
+    addImageBtn.addEventListener('click', () => fileInput.click());
 
-    dzHead.append(dzHint, pickBtn, fileInput);
-    dropzone.appendChild(dzHead);
+    const imageCount = document.createElement('span');
+    imageCount.className = 'ars-image-count ars-mono';
+    imageCount.setAttribute('data-role', 'composer-image-count');
 
-    const thumbsContainer = document.createElement('div');
-    thumbsContainer.className = 'ars-thumbs';
-    thumbsContainer.setAttribute('data-role', 'composer-thumbs');
-    dropzone.appendChild(thumbsContainer);
-    card.appendChild(dropzone);
+    microLeft.append(addImageBtn, imageCount, fileInput);
+
+    const microRight = document.createElement('div');
+    microRight.className = 'ars-microbar-right';
+    microRight.setAttribute('data-role', 'composer-meta-pills');
+
+    microbar.append(microLeft, microRight);
+    unifiedInput.appendChild(microbar);
+
+    const cmdMenuEl = document.createElement('div');
+    cmdMenuEl.setAttribute('data-role', 'composer-cmd-menu');
+    this.composerCmdMenuEl = cmdMenuEl;
+
+    inputWrap.append(unifiedInput, cmdMenuEl);
+    card.appendChild(inputWrap);
 
     const errorBox = document.createElement('div');
     errorBox.setAttribute('data-role', 'composer-error');
@@ -1153,47 +1414,299 @@ export class ArsOverlayApp {
     footer.setAttribute('data-role', 'composer-footer');
     card.appendChild(footer);
 
-    this.composerLayer.appendChild(card);
+    this.composerLayer.append(tetherSvg, beacon, card);
 
+    this.renderComposerMetaPills();
+    this.renderCommandMenu();
     this.renderComposerAttachments();
     this.renderComposerError();
     this.renderComposerFooter();
+
+    const shouldAnimate = this.composerJustOpened;
+    this.composerJustOpened = false;
+    this.positionComposer(shouldAnimate);
   }
 
-  private renderComposerPills(): void {
-    const catRow = this.composerLayer.querySelector('[data-role="categories"]');
-    if (catRow) {
-      Array.from(catRow.children).forEach((el, idx) => {
-        const cat = REMARK_CATEGORIES[idx];
-        if (!cat) return;
-        el.className =
-          this.draftCategory === cat.value ? 'ars-pill-btn is-active' : 'ars-pill-btn';
-      });
+  private positionComposer(animateEntrance: boolean): void {
+    if (!this.draft || !this.composerCardEl) return;
+    const anchorRect = this.getDraftViewportRect();
+    if (!anchorRect) return;
+
+    // Keep draft outline synced during scroll/resize
+    const outlineEl = this.hoverLayer.querySelector<HTMLElement>('[data-role="draft-outline"]');
+    if (outlineEl) {
+      outlineEl.style.left = `${anchorRect.x}px`;
+      outlineEl.style.top = `${anchorRect.y}px`;
+      outlineEl.style.width = `${anchorRect.width}px`;
+      outlineEl.style.height = `${anchorRect.height}px`;
     }
 
-    const sevRow = this.composerLayer.querySelector('[data-role="severities"]');
-    if (sevRow) {
-      Array.from(sevRow.children).forEach((el, idx) => {
-        const sev = REMARK_SEVERITIES[idx];
-        if (!sev) return;
-        const activeClass =
-          this.draftSeverity === sev.value
-            ? sev.value === 'blocker'
-              ? 'is-active-blocker'
-              : 'is-active'
-            : '';
-        el.className = `ars-pill-btn ${activeClass}`.trim();
-      });
+    const viewportSize = {
+      width: window.innerWidth || document.documentElement?.clientWidth || 1024,
+      height: window.innerHeight || document.documentElement?.clientHeight || 768,
+    };
+    const measuredW =
+      this.composerCardEl.offsetWidth || Math.min(352, Math.max(240, viewportSize.width - 24));
+    const measuredH = this.composerCardEl.offsetHeight || 200;
+
+    const pos = computeSmartPopoverPosition(
+      anchorRect,
+      { width: measuredW, height: measuredH },
+      viewportSize,
+      { margin: 12, gap: 14 },
+    );
+
+    this.composerCardEl.style.left = `${pos.left}px`;
+    this.composerCardEl.style.top = `${pos.top}px`;
+    this.composerCardEl.dataset.placement = pos.placement;
+
+    if (animateEntrance) {
+      this.composerCardEl.classList.remove('is-entering');
+      this.composerCardEl.classList.add('is-entering');
+      const cardRef = this.composerCardEl;
+      window.setTimeout(() => {
+        cardRef.classList.remove('is-entering');
+      }, 200);
     }
+
+    if (this.composerBeaconEl) {
+      this.composerBeaconEl.style.left = `${pos.anchorPoint.x}px`;
+      this.composerBeaconEl.style.top = `${pos.anchorPoint.y}px`;
+    }
+
+    if (this.composerTetherSvgEl && this.composerTetherPathEl && this.composerTetherEndDotEl) {
+      const { x: ax, y: ay } = pos.anchorPoint;
+      const { x: px, y: py } = pos.popoverPoint;
+      const dist = Math.hypot(px - ax, py - ay);
+      if (dist >= 4) {
+        let d: string;
+        if (pos.placement === 'right' || pos.placement === 'left') {
+          const midX = Math.round((ax + px) / 2);
+          d = `M ${ax} ${ay} C ${midX} ${ay}, ${midX} ${py}, ${px} ${py}`;
+        } else {
+          const midY = Math.round((ay + py) / 2);
+          d = `M ${ax} ${ay} C ${ax} ${midY}, ${px} ${midY}, ${px} ${py}`;
+        }
+        this.composerTetherPathEl.setAttribute('d', d);
+        this.composerTetherEndDotEl.setAttribute('cx', String(px));
+        this.composerTetherEndDotEl.setAttribute('cy', String(py));
+        this.composerTetherSvgEl.style.display = 'block';
+      } else {
+        this.composerTetherSvgEl.style.display = 'none';
+      }
+    }
+
+    this.updateCommandMenuDirection();
+  }
+
+  private updateCommandMenuDirection(): void {
+    if (!this.composerCmdMenuEl || !this.composerCardEl) return;
+    const menu = this.composerCmdMenuEl.querySelector<HTMLElement>('.ars-cmd-menu');
+    if (!menu) return;
+    const top = parseFloat(this.composerCardEl.style.top || '0');
+    const cardH = this.composerCardEl.offsetHeight || 200;
+    const vh = window.innerHeight || 768;
+    const spaceBelow = vh - (top + cardH);
+    if (spaceBelow < 210 && top > 210) {
+      menu.classList.add('is-above');
+    } else {
+      menu.classList.remove('is-above');
+    }
+  }
+
+  private toggleManualCommandMenu(kind: CommandMenuKind): void {
+    if (this.commandMenu && this.commandMenu.kind === kind && !this.commandMenu.trigger) {
+      this.commandMenu = null;
+    } else {
+      const activeIndex =
+        kind === 'category'
+          ? Math.max(0, REMARK_CATEGORIES.findIndex((c) => c.value === this.draftCategory))
+          : Math.max(0, REMARK_SEVERITIES.findIndex((s) => s.value === this.draftSeverity));
+      this.commandMenu = { kind, activeIndex, trigger: null };
+    }
+    this.renderCommandMenu();
+    this.renderComposerMetaPills();
+    this.composerTextareaEl?.focus();
+  }
+
+  private applyCommandMenuSelection(index: number): void {
+    if (!this.commandMenu) return;
+
+    if (this.commandMenu.kind === 'category') {
+      const chosen = REMARK_CATEGORIES[index];
+      if (chosen) this.draftCategory = chosen.value;
+    } else {
+      const chosen = REMARK_SEVERITIES[index];
+      if (chosen) this.draftSeverity = chosen.value;
+    }
+
+    if (this.commandMenu.trigger && this.composerTextareaEl) {
+      const stripped = stripCommandTrigger(
+        this.composerTextareaEl.value,
+        this.commandMenu.trigger,
+      );
+      this.composerTextareaEl.value = stripped.value;
+      this.draftContent = stripped.value;
+      try {
+        this.composerTextareaEl.setSelectionRange(stripped.caretPos, stripped.caretPos);
+      } catch {
+        // Ignore selection errors in non-focused environments
+      }
+      if (this.composerTextareaEl.scrollHeight > 0) {
+        this.composerTextareaEl.style.height = 'auto';
+        this.composerTextareaEl.style.height = `${Math.min(this.composerTextareaEl.scrollHeight, 168)}px`;
+      }
+    }
+
+    this.commandMenu = null;
+    this.renderComposerMetaPills();
+    this.renderCommandMenu();
+    this.composerTextareaEl?.focus();
+    this.positionComposer(false);
+  }
+
+  private renderComposerMetaPills(): void {
+    const container = this.composerLayer.querySelector('[data-role="composer-meta-pills"]');
+    if (!container) return;
+    container.replaceChildren();
+
+    const catPill = document.createElement('button');
+    catPill.type = 'button';
+    catPill.className = [
+      'ars-meta-pill',
+      this.commandMenu?.kind === 'category' ? 'is-open' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    catPill.setAttribute('data-role', 'category-pill');
+    catPill.title = '切换分类（或在输入框键入 c）';
+    const catKey = document.createElement('span');
+    catKey.className = 'ars-meta-pill-key ars-mono';
+    catKey.textContent = 'c';
+    const catVal = document.createElement('span');
+    catVal.textContent = getCategoryLabel(this.draftCategory);
+    catPill.append(catKey, catVal);
+    catPill.addEventListener('mousedown', (e) => e.preventDefault());
+    catPill.addEventListener('click', () => this.toggleManualCommandMenu('category'));
+
+    const sevPill = document.createElement('button');
+    sevPill.type = 'button';
+    sevPill.className = [
+      'ars-meta-pill',
+      this.draftSeverity === 'blocker' ? 'is-blocker' : '',
+      this.draftSeverity === 'nit' ? 'is-nit' : '',
+      this.commandMenu?.kind === 'priority' ? 'is-open' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    sevPill.setAttribute('data-role', 'priority-pill');
+    sevPill.title = '切换优先级（或在输入框键入 p）';
+    const sevKey = document.createElement('span');
+    sevKey.className = 'ars-meta-pill-key ars-mono';
+    sevKey.textContent = 'p';
+    const sevVal = document.createElement('span');
+    sevVal.textContent = getSeverityLabel(this.draftSeverity);
+    sevPill.append(sevKey, sevVal);
+    sevPill.addEventListener('mousedown', (e) => e.preventDefault());
+    sevPill.addEventListener('click', () => this.toggleManualCommandMenu('priority'));
+
+    container.append(catPill, sevPill);
+  }
+
+  private renderCommandMenu(): void {
+    if (!this.composerCmdMenuEl) return;
+    this.composerCmdMenuEl.replaceChildren();
+
+    if (!this.commandMenu) return;
+
+    const menu = document.createElement('div');
+    menu.className = 'ars-cmd-menu';
+    menu.setAttribute('role', 'listbox');
+    menu.setAttribute('data-kind', this.commandMenu.kind);
+
+    const header = document.createElement('div');
+    header.className = 'ars-cmd-header';
+    const title = document.createElement('span');
+    title.textContent = this.commandMenu.kind === 'category' ? '选择分类' : '选择优先级';
+    const navHint = document.createElement('span');
+    navHint.className = 'ars-mono';
+    navHint.textContent = '↑↓ · ↵ / Tab · Esc';
+    header.append(title, navHint);
+    menu.appendChild(header);
+
+    const items =
+      this.commandMenu.kind === 'category' ? REMARK_CATEGORIES : REMARK_SEVERITIES;
+
+    items.forEach((entry, idx) => {
+      const isSelected =
+        this.commandMenu!.kind === 'category'
+          ? this.draftCategory === entry.value
+          : this.draftSeverity === entry.value;
+      const isHighlighted = this.commandMenu!.activeIndex === idx;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', String(isHighlighted));
+      btn.setAttribute('data-value', entry.value);
+      btn.className = [
+        'ars-cmd-item',
+        isHighlighted ? 'is-highlighted' : '',
+        isSelected ? 'is-selected' : '',
+        entry.value === 'blocker' ? 'is-blocker-item' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      const label = document.createElement('span');
+      label.textContent = entry.label;
+      btn.appendChild(label);
+
+      if (isSelected) {
+        const check = document.createElement('span');
+        check.className = 'ars-cmd-check';
+        check.textContent = '当前';
+        btn.appendChild(check);
+      }
+
+      btn.addEventListener('mouseenter', () => {
+        if (!this.commandMenu || this.commandMenu.activeIndex === idx) return;
+        this.commandMenu.activeIndex = idx;
+        this.renderCommandMenu();
+      });
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+      });
+      btn.addEventListener('click', () => {
+        this.applyCommandMenuSelection(idx);
+      });
+
+      menu.appendChild(btn);
+    });
+
+    this.composerCmdMenuEl.appendChild(menu);
+    this.updateCommandMenuDirection();
   }
 
   private renderComposerAttachments(): void {
     const container = this.composerLayer.querySelector('[data-role="composer-thumbs"]');
+    const countEl = this.composerLayer.querySelector<HTMLElement>('[data-role="composer-image-count"]');
+    if (countEl) {
+      if (this.draftImages.length > 0) {
+        countEl.textContent = `${this.draftImages.length}/${MAX_ATTACHMENTS_PER_REMARK}`;
+        countEl.style.display = 'inline';
+      } else {
+        countEl.textContent = '';
+        countEl.style.display = 'none';
+      }
+    }
+
     if (!container) return;
     container.replaceChildren();
 
     if (this.draftImages.length === 0) {
       (container as HTMLElement).style.display = 'none';
+      this.positionComposer(false);
       return;
     }
 
@@ -1223,6 +1736,8 @@ export class ArsOverlayApp {
       item.append(imgEl, removeBtn);
       container.appendChild(item);
     }
+
+    this.positionComposer(false);
   }
 
   private renderComposerError(): void {
@@ -1231,11 +1746,13 @@ export class ArsOverlayApp {
     errorBox.replaceChildren();
     if (!this.composerError) {
       (errorBox as HTMLElement).style.display = 'none';
+      this.positionComposer(false);
       return;
     }
     (errorBox as HTMLElement).style.display = 'block';
     errorBox.className = 'ars-error';
     errorBox.textContent = this.composerError;
+    this.positionComposer(false);
   }
 
   private renderComposerFooter(): void {
@@ -1245,7 +1762,13 @@ export class ArsOverlayApp {
 
     const kbdHint = document.createElement('span');
     kbdHint.className = 'ars-kbd-hint';
-    kbdHint.textContent = '⌘+Enter 提交';
+    const kbdC = document.createElement('span');
+    kbdC.className = 'ars-inline-kbd ars-mono';
+    kbdC.textContent = 'c';
+    const kbdP = document.createElement('span');
+    kbdP.className = 'ars-inline-kbd ars-mono';
+    kbdP.textContent = 'p';
+    kbdHint.append(kbdC, document.createTextNode('分类 · '), kbdP, document.createTextNode('优先级'));
 
     const actions = document.createElement('div');
     actions.className = 'ars-actions';
@@ -1260,8 +1783,17 @@ export class ArsOverlayApp {
     const submitBtn = document.createElement('button');
     submitBtn.type = 'button';
     submitBtn.className = 'ars-btn-primary';
-    submitBtn.textContent = this.submitting ? '保存中…' : '提交批注';
+    submitBtn.setAttribute('data-role', 'composer-submit');
     submitBtn.disabled = this.submitting;
+    const submitLabel = document.createElement('span');
+    submitLabel.textContent = this.submitting ? '保存中…' : '提交批注';
+    submitBtn.appendChild(submitLabel);
+    if (!this.submitting) {
+      const submitKbd = document.createElement('span');
+      submitKbd.className = 'ars-btn-kbd ars-mono';
+      submitKbd.textContent = '⌘↵';
+      submitBtn.appendChild(submitKbd);
+    }
     submitBtn.addEventListener('click', () => void this.submitDraft());
 
     actions.append(cancelBtn, submitBtn);

@@ -15,7 +15,12 @@ export type AsyncResource<T> =
 
 export type AnnotationMode = 'off' | 'element' | 'region';
 
-export type ViewportPreset = 'desktop' | 'tablet' | 'mobile';
+export type ViewportPreset = 'desktop' | 'tablet' | 'mobile' | 'custom';
+
+export interface StageCursorPoint {
+  x: number;
+  y: number;
+}
 
 export type SidebarScope = 'current' | 'all';
 
@@ -92,6 +97,19 @@ export type OverlayMessage =
         remarkId: string;
         seqNo?: number;
       };
+    }
+  | {
+      source: 'ars-overlay';
+      type: 'ars:cursor-move';
+      payload: {
+        x: number;
+        y: number;
+      };
+    }
+  | {
+      source: 'ars-overlay';
+      type: 'ars:cursor-leave';
+      payload?: Record<string, never>;
     };
 
 export type WorkbenchMessage =

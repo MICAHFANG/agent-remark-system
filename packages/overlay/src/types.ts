@@ -98,6 +98,7 @@ export interface PendingImage {
 export interface DraftSelection {
   anchor: WebElementAnchor | WebRegionAnchor;
   previewLabel: string;
+  liveElement?: Element | null;
 }
 
 export interface OverlayConfig {
@@ -139,6 +140,19 @@ export type OverlayToWorkbenchMessage =
       payload: {
         remarkId: string;
       };
+    }
+  | {
+      source: 'ars-overlay';
+      type: 'ars:cursor-move';
+      payload: {
+        x: number;
+        y: number;
+      };
+    }
+  | {
+      source: 'ars-overlay';
+      type: 'ars:cursor-leave';
+      payload: Record<string, never>;
     };
 
 export type WorkbenchToOverlayMessage =

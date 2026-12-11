@@ -631,6 +631,7 @@ export function App() {
               await handleUploadImageFile(file);
             }}
             onDeleteTarget={(t) => void handleDeleteImageTarget(t)}
+            onOpenLightbox={setLightboxImage}
             onNotify={pushToast}
           />
         )}

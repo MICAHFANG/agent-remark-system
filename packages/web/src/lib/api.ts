@@ -117,7 +117,19 @@ export function listRemarks(params?: {
   return requestJson<RemarkListResponse>(qs ? `/api/remarks?${qs}` : '/api/remarks');
 }
 
-export function createRemark(payload: CreateRemarkRequest): Promise<RemarkResponse> {
+export interface CreateRemarkInlineAttachment {
+  dataUrl: string;
+  filename?: string;
+  kind?: 'reference' | 'snapshot';
+}
+
+export type CreateRemarkWithAttachmentsRequest = CreateRemarkRequest & {
+  attachments?: CreateRemarkInlineAttachment[];
+};
+
+export function createRemark(
+  payload: CreateRemarkWithAttachmentsRequest,
+): Promise<RemarkResponse> {
   return requestJson<RemarkResponse>('/api/remarks', {
     method: 'POST',
     body: JSON.stringify(payload),

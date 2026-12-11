@@ -88,6 +88,7 @@ export const VIEWPORT_PRESETS: ReadonlyArray<{
   { id: 'desktop', label: '桌面', widthPx: null },
   { id: 'tablet', label: '平板', widthPx: 768 },
   { id: 'mobile', label: '移动', widthPx: 390 },
+  { id: 'custom', label: '自定义', widthPx: null },
 ];
 
 export function formatAnchorSummary(anchor: Anchor): string {
