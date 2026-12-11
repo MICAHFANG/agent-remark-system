@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AudioDataResponse,
+  AudioTranscriptAnchor,
   RemarkCategory,
   RemarkSeverity,
   TargetRecord,
@@ -7,14 +9,19 @@ import type {
   VideoDataResponse,
   VideoSegmentRecord,
   VideoSegmentStats,
+  VideoTranscriptAnchor,
 } from '@ars/core/types';
 import {
   approveAllVideoSegments,
   createRemark,
+  getAudioData,
   getVideoData,
   updateVideoSegment,
 } from '../../lib/api';
 import type { AsyncResource } from '../../types/workbench';
+
+export type MediaKind = 'video' | 'audio';
+export type MediaDataResponse = VideoDataResponse | AudioDataResponse;
 
 const EMPTY_STATS: VideoSegmentStats = {
   total: 0,
@@ -23,43 +30,74 @@ const EMPTY_STATS: VideoSegmentStats = {
   unapprovedEdited: 0,
 };
 
-export interface UseVideoDataOptions {
+const MEDIA_COPY: Record<
+  MediaKind,
+  {
+    loadError: string;
+    updateSegmentError: string;
+    remarkCreatedLabel: string;
+    remarkCreateError: string;
+  }
+> = {
+  video: {
+    loadError: '加载视频字幕与图钉失败',
+    updateSegmentError: '更新字幕段失败',
+    remarkCreatedLabel: '文稿批注',
+    remarkCreateError: '创建文稿批注失败',
+  },
+  audio: {
+    loadError: '加载音频文稿与图钉失败',
+    updateSegmentError: '更新文稿段失败',
+    remarkCreatedLabel: '音频文稿批注',
+    remarkCreateError: '创建音频文稿批注失败',
+  },
+};
+
+export interface UseMediaDataOptions {
+  kind: MediaKind;
   target: TargetRecord | null;
   onRemarkCreated: (remarkId: string) => Promise<void>;
   onNotify: (variant: 'info' | 'success' | 'error', message: string) => void;
 }
 
-export function useVideoData({
+export function useMediaData({
+  kind,
   target,
   onRemarkCreated,
   onNotify,
-}: UseVideoDataOptions) {
+}: UseMediaDataOptions) {
   const targetId = target?.id ?? null;
   const activeTargetIdRef = useRef<string | null>(targetId);
   activeTargetIdRef.current = targetId;
 
-  const [state, setState] = useState<AsyncResource<VideoDataResponse>>({
+  const [state, setState] = useState<AsyncResource<MediaDataResponse>>({
     status: 'loading',
   });
 
-  const reload = useCallback(async (id: string) => {
-    setState((prev) =>
-      prev.status === 'ready' && prev.data.target.id === id
-        ? prev
-        : { status: 'loading' },
-    );
-    try {
-      const data = await getVideoData(id);
-      if (activeTargetIdRef.current !== id) return;
-      setState({ status: 'ready', data });
-    } catch (err) {
-      if (activeTargetIdRef.current !== id) return;
-      setState({
-        status: 'error',
-        message: err instanceof Error ? err.message : '加载视频字幕与图钉失败',
-      });
-    }
-  }, []);
+  const copy = MEDIA_COPY[kind];
+
+  const reload = useCallback(
+    async (id: string) => {
+      setState((prev) =>
+        prev.status === 'ready' && prev.data.target.id === id
+          ? prev
+          : { status: 'loading' },
+      );
+      try {
+        const data =
+          kind === 'audio' ? await getAudioData(id) : await getVideoData(id);
+        if (activeTargetIdRef.current !== id) return;
+        setState({ status: 'ready', data });
+      } catch (err) {
+        if (activeTargetIdRef.current !== id) return;
+        setState({
+          status: 'error',
+          message: err instanceof Error ? err.message : copy.loadError,
+        });
+      }
+    },
+    [kind, copy.loadError],
+  );
 
   useEffect(() => {
     if (!targetId) {
@@ -74,6 +112,7 @@ export function useVideoData({
       if (!targetId) return;
       try {
         const res = await updateVideoSegment(targetId, segmentId, payload);
+        if (activeTargetIdRef.current !== targetId) return;
         setState((prev) =>
           prev.status !== 'ready'
             ? prev
@@ -89,10 +128,13 @@ export function useVideoData({
               },
         );
       } catch (err) {
-        onNotify('error', err instanceof Error ? err.message : '更新字幕段失败');
+        onNotify(
+          'error',
+          err instanceof Error ? err.message : copy.updateSegmentError,
+        );
       }
     },
-    [targetId, onNotify],
+    [targetId, onNotify, copy.updateSegmentError],
   );
 
   const approveAll = useCallback(
@@ -100,6 +142,7 @@ export function useVideoData({
       if (!targetId) return;
       try {
         const res = await approveAllVideoSegments(targetId, { approved });
+        if (activeTargetIdRef.current !== targetId) return;
         setState((prev) =>
           prev.status !== 'ready'
             ? prev
@@ -133,34 +176,44 @@ export function useVideoData({
         category: RemarkCategory;
         severity: RemarkSeverity;
       },
+      providedAnchor?: VideoTranscriptAnchor | AudioTranscriptAnchor,
     ) => {
       if (!target) return;
+      const expectedAnchorKind =
+        kind === 'audio' ? 'audio-transcript' : 'video-transcript';
+      const anchor: VideoTranscriptAnchor | AudioTranscriptAnchor =
+        providedAnchor?.kind === expectedAnchorKind
+          ? providedAnchor
+          : {
+              kind: expectedAnchorKind,
+              segmentId: seg.id,
+              startMs: seg.startMs,
+              endMs: seg.endMs,
+              originalText: seg.originalText,
+              ...(seg.editedText ? { editedText: seg.editedText } : {}),
+            };
       try {
         const created = await createRemark({
           targetId: target.id,
           category: payload.category,
           severity: payload.severity,
           routeOrRef: target.ref,
-          anchor: {
-            kind: 'video-transcript',
-            segmentId: seg.id,
-            startMs: seg.startMs,
-            endMs: seg.endMs,
-            originalText: seg.originalText,
-            ...(seg.editedText ? { editedText: seg.editedText } : {}),
-          },
+          anchor,
           content: payload.content,
         });
         await onRemarkCreated(created.remark.id);
-        onNotify('success', `已添加文稿批注 #${created.remark.seqNo}`);
+        onNotify(
+          'success',
+          `已添加${copy.remarkCreatedLabel} #${created.remark.seqNo}`,
+        );
       } catch (err) {
         onNotify(
           'error',
-          err instanceof Error ? err.message : '创建文稿批注失败',
+          err instanceof Error ? err.message : copy.remarkCreateError,
         );
       }
     },
-    [target, onRemarkCreated, onNotify],
+    [target, kind, onRemarkCreated, onNotify, copy],
   );
 
   return {

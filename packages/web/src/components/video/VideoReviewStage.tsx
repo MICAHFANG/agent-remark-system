@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   AlertTriangle,
+  Camera,
   Film,
   Loader2,
   PanelRightClose,
@@ -16,21 +17,26 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import type {
-  RemarkCategory,
-  RemarkSeverity,
-  RemarkWithRelations,
-  TargetRecord,
-  VideoMarkerRecord,
-  VideoSegmentRecord,
+import {
+  MAX_ATTACHMENTS_PER_REMARK,
+  type RemarkCategory,
+  type RemarkSeverity,
+  type RemarkWithRelations,
+  type TargetRecord,
+  type VideoMarkerRecord,
+  type VideoSegmentRecord,
 } from '@ars/core/types';
 import {
   createRemark,
   getVideoStreamUrl,
   type CreateRemarkInlineAttachment,
 } from '../../lib/api';
-import { clampNumber } from '../../lib/composer-utils';
-import { msToVideoFrame, VIDEO_MARKER_META } from '../../lib/labels';
+import { clampNumber, type BoxRect } from '../../lib/composer-utils';
+import {
+  formatVideoTimeMs,
+  msToVideoFrame,
+  VIDEO_MARKER_META,
+} from '../../lib/labels';
 import type {
   AnnotationMode,
   DraftImageAttachment,
@@ -38,12 +44,12 @@ import type {
   LightboxImage,
   VideoDraftAnchor,
 } from '../../types/workbench';
-import { VideoEmptyState } from './VideoEmptyState';
-import { VideoFrameComposer } from './VideoFrameComposer';
+import { MediaComposerPopover } from '../media/MediaComposerPopover';
+import { MediaEmptyState } from '../media/MediaEmptyState';
+import { useMediaData } from '../media/useMediaData';
 import { VideoFrameOverlay } from './VideoFrameOverlay';
 import { VideoTimeline } from './VideoTimeline';
 import { VideoTranscriptPanel } from './VideoTranscriptPanel';
-import { useVideoData } from './useVideoData';
 import { useVideoPlayback } from './useVideoPlayback';
 import {
   captureVideoFrameSnapshot,
@@ -73,6 +79,25 @@ interface VideoComposerState {
 }
 
 const DEFAULT_FPS = 24;
+// Reserve 1 attachment slot for the auto-captured video frame snapshot
+const MAX_VIDEO_MANUAL_ATTACHMENTS = Math.max(1, MAX_ATTACHMENTS_PER_REMARK - 1);
+
+function computeVideoComposerAnchorRect(
+  anchor: VideoDraftAnchor,
+  videoRect: { left: number; top: number; width: number; height: number },
+): BoxRect {
+  if (anchor.kind === 'video-point') {
+    const cx = videoRect.left + (anchor.xPct / 100) * videoRect.width;
+    const cy = videoRect.top + (anchor.yPct / 100) * videoRect.height;
+    return { x: cx - 14, y: cy - 14, width: 28, height: 28 };
+  }
+  return {
+    x: videoRect.left + (anchor.xPct / 100) * videoRect.width,
+    y: videoRect.top + (anchor.yPct / 100) * videoRect.height,
+    width: (anchor.wPct / 100) * videoRect.width,
+    height: (anchor.hPct / 100) * videoRect.height,
+  };
+}
 
 export function VideoReviewStage({
   target,
@@ -106,7 +131,12 @@ export function VideoReviewStage({
   const videoMeta = target?.meta?.kind === 'video' ? target.meta : null;
   const fps = videoMeta?.fps && videoMeta.fps > 0 ? videoMeta.fps : DEFAULT_FPS;
 
-  const videoData = useVideoData({ target, onRemarkCreated, onNotify });
+  const videoData = useMediaData({
+    kind: 'video',
+    target,
+    onRemarkCreated,
+    onNotify,
+  });
   const playback = useVideoPlayback({
     target,
     fps,
@@ -438,7 +468,7 @@ export function VideoReviewStage({
   }, [showPins, videoData.markers, playback.currentTimeMs]);
 
   if (!target) {
-    return <VideoEmptyState onNotify={onNotify} />;
+    return <MediaEmptyState kind="video" onNotify={onNotify} />;
   }
 
   const streamUrl = `${getVideoStreamUrl(target.id)}?v=${playback.videoReloadKey}`;
@@ -634,13 +664,54 @@ export function VideoReviewStage({
             />
 
             {composer && (
-              <VideoFrameComposer
-                anchor={composer.anchor}
-                openedAt={composer.openedAt}
-                initialContent={composer.initialContent}
-                sourceMarkerLabel={composer.sourceMarkerLabel}
-                videoRect={renderedVideoRect}
+              <MediaComposerPopover
+                anchorRect={computeVideoComposerAnchorRect(
+                  composer.anchor,
+                  renderedVideoRect,
+                )}
                 viewportSize={stageSize}
+                openedAt={composer.openedAt}
+                width={328}
+                dotClassName="bg-[#f5f5f5]"
+                dialogLabel="新建视频画面批注"
+                textareaLabel="画面批注内容"
+                title={
+                  composer.anchor.kind === 'video-point'
+                    ? '画面打点批注'
+                    : '画面框选批注'
+                }
+                timecodeBadge={`${formatVideoTimeMs(composer.anchor.timeMs)}${
+                  composer.anchor.frame != null ? ` · F${composer.anchor.frame}` : ''
+                }`}
+                contextBanner={
+                  composer.sourceMarkerLabel
+                    ? `基于图钉：${composer.sourceMarkerLabel}`
+                    : composer.anchor.subtitleExcerpt
+                      ? `当前字幕：「${composer.anchor.subtitleExcerpt}」`
+                      : null
+                }
+                placeholder="描述画面修改意见…（输入 c 选分类、p 选优先级，支持 ⌘V 贴参考图）"
+                footerHint={
+                  composer.anchor.kind === 'video-point'
+                    ? `点选 (${composer.anchor.xPct.toFixed(0)}%, ${composer.anchor.yPct.toFixed(0)}%)`
+                    : `框选 ${composer.anchor.wPct.toFixed(0)}%×${composer.anchor.hPct.toFixed(0)}%`
+                }
+                microBarStatus={
+                  <span className="inline-flex items-center gap-1 text-[10px] text-[#6cc794] shrink-0 select-none">
+                    <Camera className="w-3 h-3" />
+                    <span>自动截帧</span>
+                  </span>
+                }
+                microBarDragStatus={
+                  <span className="inline-flex items-center gap-1 text-[10px] text-[#6cc794] shrink-0 select-none">
+                    <Camera className="w-3 h-3" />
+                    <span>松开贴图</span>
+                  </span>
+                }
+                defaultCategory="visual"
+                initialContent={composer.initialContent}
+                maxAttachments={MAX_VIDEO_MANUAL_ATTACHMENTS}
+                attachmentLimitMessage={`除自动截帧外最多可附加 ${MAX_VIDEO_MANUAL_ATTACHMENTS} 张参考图`}
                 submitting={submitting}
                 onCancel={() => setComposer(null)}
                 onSubmit={handleSubmitFrameRemark}

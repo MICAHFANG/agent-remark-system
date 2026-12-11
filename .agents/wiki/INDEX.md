@@ -13,11 +13,11 @@
 
 | Package | 路径 | 核心职责与入口 |
 | :--- | :--- | :--- |
-| **`@ars/core`** | `packages/core/` | 零依赖浏览器安全契约 `@ars/core/types`（`src/types.ts`，`SCHEMA_VERSION = 2`）、Drizzle SQLite Schema（`src/schema.ts`，含 `video_segments` / `video_markers`）、WAL 数据库与 v1→v2 无损升级（`src/db.ts`, `src/workspace.ts`）、零 N+1 仓储与幂等视频合并（`src/repository.ts`）、SRT/VTT 字幕解析（`src/video-subtitles.ts`）、附件路径安全存储（`src/attachments.ts`）、MD/JSON 导出与 `Transcript Edits` 差异（`src/exporter.ts`）。 |
-| **`@ars/cli`** | `packages/cli/` | `ars` 命令行入口（`src/bin.ts`, `src/cli.ts`）：`init`, `serve`, `add-image`, `add-video`, `import-videos`（`src/video.ts` 复用 `ffprobe` 与 Zod 校验）, `list`, `pull`（含视频 `Transcript Edits`）, `resolve`, `status`, `guide`, `skill install`；内置 `skills/ars/SKILL.md`。 |
-| **`@ars/server`** | `packages/server/` | Hono 本地工作台与 API 服务（`src/app.ts`, `src/index.ts`，默认 `:4321`）、独立端口反向代理（`src/proxy.ts`，默认 `:4322`）、静态资源与安全上传（`src/static.ts`, `src/uploads.ts`）、HTTP 206 Range 视频流式分发（`src/video.ts`）。 |
+| **`@ars/core`** | `packages/core/` | 零依赖浏览器安全契约 `@ars/core/types`（`src/types.ts`，`SCHEMA_VERSION = 2`，`TargetKind` 含 `'audio'`，12 变体 `AnchorSchema`）、Drizzle SQLite Schema（`src/schema.ts`，共享 `video_segments` / `video_markers`）、WAL 数据库与 v1→v2 无损升级（`src/db.ts`, `src/workspace.ts`）、零 N+1 仓储与共享 `upsertMediaTarget` 幂等音视频合并（`src/repository.ts`）、SRT/VTT 字幕解析（`src/video-subtitles.ts`）、附件路径安全存储（`src/attachments.ts`）、MD/JSON 导出与混合音视频 `Transcript Edits` 差异（`src/exporter.ts`）。 |
+| **`@ars/cli`** | `packages/cli/` | `ars` 命令行入口（`src/bin.ts`, `src/cli.ts`）：`init`, `serve`, `add-image`, `add-video`, `import-videos`, `add-audio`, `import-audios`（`src/video.ts`, `src/audio.ts` 复用共享 `src/media.ts` `ffprobe` 与 Zod 校验）, `list`, `pull`（含音视频 `Transcript Edits`）, `resolve`, `status`, `guide`, `skill install`；内置 `skills/ars/SKILL.md`。 |
+| **`@ars/server`** | `packages/server/` | Hono 本地工作台与 API 服务（`src/app.ts`, `src/index.ts`，默认 `:4321`）、独立端口反向代理（`src/proxy.ts`，默认 `:4322`）、静态资源与安全上传（`src/static.ts`, `src/uploads.ts`）、共享 HTTP 206 Range 音视频流式分发（`src/media.ts`, `src/video.ts`）。 |
 | **`@ars/overlay`** | `packages/overlay/` | 注入目标页面的 Shadow DOM 隔离批注浮层（`src/overlay-app.ts`），打包为单文件 `dist/overlay.global.js`，提供元素点选/区域框选/SPA 路由监听/`⌘V` 贴图与原子提交（`src/api.ts`, `src/anchor.ts`, `src/selector.ts`）。 |
-| **`@ars/web`** | `packages/web/` | Vite + React 19 + Tailwind CSS v4 可视化工作台（`src/App.tsx`），包含 Web 预览联动舞台（`WebStage.tsx`）、图片百分比坐标画布（`ImageCanvasStage.tsx`）、视频审阅工作台（`components/video/VideoReviewStage.tsx` 及其子组件/Hooks）、批注侧边栏与验收流（`RemarksSidebar.tsx`, `RemarkDetailCard.tsx`）。 |
+| **`@ars/web`** | `packages/web/` | Vite + React 19 + Tailwind CSS v4 可视化工作台（`src/App.tsx`），包含 Web 预览联动舞台（`WebStage.tsx`）、图片百分比坐标画布（`ImageCanvasStage.tsx`）、共享媒体原语（`components/media/`）、视频审阅工作台（`components/video/VideoReviewStage.tsx`）、音频波形审阅工作台（`components/audio/AudioReviewStage.tsx` 及其波形/播放 Hooks，复用 `VideoTranscriptPanel(targetKind='audio')`）、批注侧边栏与验收流（`RemarksSidebar.tsx`, `RemarkDetailCard.tsx`）。 |
 
 ## 3. 业务域词条（Domains）
 _随着功能迭代在 `./domains/` 下按模块沉淀，原位更新当前设计，不记流水账。_

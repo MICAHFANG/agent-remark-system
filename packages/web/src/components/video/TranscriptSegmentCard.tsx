@@ -38,7 +38,7 @@ import {
 
 export interface TranscriptSegmentCardProps {
   segment: VideoSegmentRecord;
-  fps: number;
+  fps: number | null;
   isActive: boolean;
   isFocused: boolean;
   isEditing: boolean;
@@ -263,7 +263,10 @@ export function TranscriptSegmentCard({
 
   const hasDiff =
     segment.editedText !== null && segment.editedText !== segment.originalText;
-  const frameNo = segment.startFrame ?? msToVideoFrame(segment.startMs, fps);
+  const frameNo =
+    fps != null && fps > 0
+      ? (segment.startFrame ?? msToVideoFrame(segment.startMs, fps))
+      : null;
 
   return (
     <div
@@ -293,9 +296,11 @@ export function TranscriptSegmentCard({
           >
             {formatVideoTimeMs(segment.startMs)}
           </button>
-          <span className="ars-font-dot text-[10px] text-[#666666]">
-            F{frameNo}
-          </span>
+          {frameNo != null && (
+            <span className="ars-font-dot text-[10px] text-[#666666]">
+              F{frameNo}
+            </span>
+          )}
           {segment.speaker && (
             <span className="text-[10px] px-1.5 py-[1px] rounded-[3px] bg-[#252525] border border-[#333333] text-[#cccccc] truncate max-w-[80px]">
               {segment.speaker}
@@ -350,7 +355,7 @@ export function TranscriptSegmentCard({
                 type="button"
                 onClick={() => onSeek(marker.timeMs)}
                 onDoubleClick={() => onAnnotateFromMarker(marker)}
-                title={`${meta.label} · ${marker.label}${marker.summary ? `：${marker.summary}` : ''}（单击跳帧，双击转批注）`}
+                title={`${meta.label} · ${marker.label}${marker.summary ? `：${marker.summary}` : ''}（单击${frameNo != null ? '跳帧' : '跳转'}，双击转批注）`}
                 className={`inline-flex items-center gap-1 px-1.5 py-[1px] rounded-[3px] border text-[10px] max-w-full transition-opacity hover:opacity-90 ${meta.pillClass}`}
               >
                 <span className="shrink-0 font-semibold">{meta.shortLabel}</span>

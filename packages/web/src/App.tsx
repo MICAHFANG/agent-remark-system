@@ -8,6 +8,7 @@ import type {
   RemarkWithRelations,
   TargetRecord,
 } from '@ars/core/types';
+import { AudioReviewStage } from './components/audio/AudioReviewStage';
 import { EmbedScriptModal } from './components/EmbedScriptModal';
 import { ImageCanvasStage } from './components/ImageCanvasStage';
 import { LightboxModal } from './components/LightboxModal';
@@ -30,6 +31,9 @@ import {
   uploadImageTarget,
 } from './lib/api';
 import {
+  getAudioAnchorRange,
+  getAudioAnchorSegmentId,
+  getAudioAnchorTimeMs,
   getVideoAnchorSegmentId,
   getVideoAnchorTimeMs,
 } from './lib/labels';
@@ -80,6 +84,8 @@ export function App() {
   const [imageFocusRequest, setImageFocusRequest] =
     useState<FocusRequest | null>(null);
   const [videoFocusRequest, setVideoFocusRequest] =
+    useState<FocusRequest | null>(null);
+  const [audioFocusRequest, setAudioFocusRequest] =
     useState<FocusRequest | null>(null);
 
   const [currentRoute, setCurrentRoute] = useState('/');
@@ -215,7 +221,11 @@ export function App() {
   );
 
   const activeTargetId = useMemo(() => {
-    if (selection.kind === 'image' || selection.kind === 'video') {
+    if (
+      selection.kind === 'image' ||
+      selection.kind === 'video' ||
+      selection.kind === 'audio'
+    ) {
       return selection.targetId || null;
     }
     return targets.find((t) => t.kind === 'web')?.id ?? null;
@@ -231,12 +241,25 @@ export function App() {
     return targets.find((t) => t.kind === 'video' && t.id === selection.targetId) ?? null;
   }, [selection, targets]);
 
-  // If user is on empty video stage and a video target is imported via CLI, auto-select it
+  const activeAudioTarget = useMemo(() => {
+    if (selection.kind !== 'audio') return null;
+    return targets.find((t) => t.kind === 'audio' && t.id === selection.targetId) ?? null;
+  }, [selection, targets]);
+
+  // If user is on empty video/audio stage and a target is imported via CLI, auto-select it
   useEffect(() => {
-    if (selection.kind !== 'video' || selection.targetId) return;
-    const firstVideo = targets.find((t) => t.kind === 'video');
-    if (firstVideo) {
-      setSelection({ kind: 'video', targetId: firstVideo.id });
+    if (selection.kind === 'video' && !selection.targetId) {
+      const firstVideo = targets.find((t) => t.kind === 'video');
+      if (firstVideo) {
+        setSelection({ kind: 'video', targetId: firstVideo.id });
+      }
+      return;
+    }
+    if (selection.kind === 'audio' && !selection.targetId) {
+      const firstAudio = targets.find((t) => t.kind === 'audio');
+      if (firstAudio) {
+        setSelection({ kind: 'audio', targetId: firstAudio.id });
+      }
     }
   }, [selection, targets]);
 
@@ -284,9 +307,11 @@ export function App() {
         pushToast(
           'info',
           nextMode === 'element'
-            ? selection.kind === 'video'
-              ? '已切换：画面打点'
-              : '已切换：点选元素'
+            ? selection.kind === 'audio'
+              ? '已切换：波形打点'
+              : selection.kind === 'video'
+                ? '已切换：画面打点'
+                : '已切换：点选元素'
             : '已切换：浏览模式',
         );
       } else if (key === 'r') {
@@ -296,9 +321,11 @@ export function App() {
         pushToast(
           'info',
           nextMode === 'region'
-            ? selection.kind === 'video'
-              ? '已切换：框选画面'
-              : '已切换：框选区域'
+            ? selection.kind === 'audio'
+              ? '已切换：框选区间'
+              : selection.kind === 'video'
+                ? '已切换：框选画面'
+                : '已切换：框选区域'
             : '已切换：浏览模式',
         );
       } else if (key === 'h') {
@@ -464,9 +491,47 @@ export function App() {
     }
   };
 
+  const handleDeleteAudioTarget = async (target: TargetRecord) => {
+    try {
+      await deleteTarget(target.id);
+      if (selection.kind === 'audio' && selection.targetId === target.id) {
+        const nextAudio = targets.find(
+          (t) => t.kind === 'audio' && t.id !== target.id,
+        );
+        setSelection({
+          kind: 'audio',
+          targetId: nextAudio ? nextAudio.id : '',
+        });
+      }
+      await refreshWorkspace();
+      pushToast('info', `已删除音频「${target.title}」`);
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : '删除音频失败',
+      );
+    }
+  };
+
   const handleSelectRemark = (remark: RemarkWithRelations) => {
     setSelectedRemarkId(remark.id);
     const targetKind = remark.target?.kind;
+    const isAudioRemark =
+      targetKind === 'audio' || remark.anchor.kind.startsWith('audio-');
+
+    if (isAudioRemark) {
+      const range = getAudioAnchorRange(remark.anchor);
+      setSelection({ kind: 'audio', targetId: remark.targetId });
+      setAudioFocusRequest({
+        remarkId: remark.id,
+        nonce: Date.now(),
+        timeMs: getAudioAnchorTimeMs(remark.anchor) ?? undefined,
+        endMs: range?.endMs,
+        segmentId: getAudioAnchorSegmentId(remark.anchor),
+      });
+      return;
+    }
+
     const isVideoRemark =
       targetKind === 'video' || remark.anchor.kind.startsWith('video-');
 
@@ -674,6 +739,7 @@ export function App() {
         }}
         onDeleteImageTarget={(t) => void handleDeleteImageTarget(t)}
         onDeleteVideoTarget={(t) => void handleDeleteVideoTarget(t)}
+        onDeleteAudioTarget={(t) => void handleDeleteAudioTarget(t)}
         onOpenUploadModal={() => setUploadModalOpen(true)}
         onUpdateTargetUrl={handleUpdateTargetUrl}
         annotationMode={annotationMode}
@@ -733,6 +799,23 @@ export function App() {
               await refreshRemarks();
             }}
             onDeleteTarget={(t) => void handleDeleteVideoTarget(t)}
+            onOpenLightbox={setLightboxImage}
+            onNotify={pushToast}
+          />
+        ) : selection.kind === 'audio' ? (
+          <AudioReviewStage
+            target={activeAudioTarget}
+            remarks={remarksState.status === 'ready' ? remarksState.data : []}
+            annotationMode={annotationMode}
+            showPins={showPins}
+            selectedRemarkId={selectedRemarkId}
+            focusRequest={audioFocusRequest}
+            onSelectRemark={(remark) => setSelectedRemarkId(remark.id)}
+            onRemarkCreated={async (remarkId) => {
+              setSelectedRemarkId(remarkId);
+              await refreshRemarks();
+            }}
+            onDeleteTarget={(t) => void handleDeleteAudioTarget(t)}
             onOpenLightbox={setLightboxImage}
             onNotify={pushToast}
           />

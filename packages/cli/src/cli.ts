@@ -16,14 +16,24 @@ import {
   readImageDimensions,
   requireArsRoot,
   type ArsServerModule,
+  type AudioDataResponse,
   type ExportFormat,
   type RemarkStatusFilter,
+  type UpsertAudioTargetRequest,
   type UpsertVideoTargetRequest,
   type VideoDataResponse,
 } from '@ars/core';
 import {
+  buildAudioUpsertRequest,
+  parseAudioDataFile,
+  parseAudioImportManifestFile,
+  probeAudioWithFfprobe,
+  resolveExistingAudioFile,
+  type AudioProbeFn,
+} from './audio.js';
+import { computeTargetRef } from './media.js';
+import {
   buildVideoUpsertRequest,
-  computeTargetRef,
   parseVideoDataFile,
   parseVideoImportManifestFile,
   probeVideoWithFfprobe,
@@ -42,6 +52,7 @@ export interface CliIO {
   stderr?: (chunk: string) => void;
   loadServerModule?: () => Promise<ArsServerModule>;
   probeVideo?: VideoProbeFn;
+  probeAudio?: AudioProbeFn;
   skillSourcePath?: string;
   signalTarget?: SignalTarget | null;
   exit?: (code: number) => void;
@@ -96,29 +107,32 @@ function parsePositiveNumber(raw: string, flagName: string): number {
   return num;
 }
 
-function formatVideoSummaryLine(
+function formatMediaSummaryLine(
+  kind: 'video' | 'audio',
   verb: 'Registered' | 'Updated',
-  res: VideoDataResponse,
+  res: VideoDataResponse | AudioDataResponse,
 ): string {
   const durationMs =
-    res.target.meta?.kind === 'video' ? res.target.meta.durationMs : null;
+    res.target.meta?.kind === kind ? res.target.meta.durationMs : null;
   const durationText =
     durationMs !== null && durationMs !== undefined
       ? formatTimeMs(durationMs)
       : 'unknown duration';
-  return `${verb} video target ${res.target.id}: ${res.target.title} (${durationText}, ${res.segments.length} segments, ${res.markers.length} markers)`;
+  return `${verb} ${kind} target ${res.target.id}: ${res.target.title} (${durationText}, ${res.segments.length} segments, ${res.markers.length} markers)`;
 }
 
-function upsertVideoBatch(
+function upsertMediaBatch<TReq extends { ref: string }, TRes>(
   workspaceRoot: string,
-  requests: readonly UpsertVideoTargetRequest[],
-): Array<{ existed: boolean; result: VideoDataResponse }> {
+  kind: 'video' | 'audio',
+  requests: readonly TReq[],
+  upsertFn: (ws: ReturnType<typeof openArsWorkspace>, req: TReq) => TRes,
+): Array<{ existed: boolean; result: TRes }> {
   const ws = openArsWorkspace(workspaceRoot);
   try {
     const tx = ws.db.sqlite.transaction(() =>
       requests.map((req) => {
-        const existed = Boolean(ws.repo.getTargetByRef('video', req.ref));
-        const result = ws.repo.upsertVideoTarget(req);
+        const existed = Boolean(ws.repo.getTargetByRef(kind, req.ref));
+        const result = upsertFn(ws, req);
         return { existed, result };
       }),
     );
@@ -190,19 +204,20 @@ function isAddrInUseError(err: unknown): boolean {
 
 const GUIDE_TEXT = `# ARS (AgentRemarkSystem) Guide
 
-ARS stores visual & video review remarks in \`<project>/.ars/ars.db\` (SQLite WAL) and
+ARS stores visual, video & audio review remarks in \`<project>/.ars/ars.db\` (SQLite WAL) and
 reference/frame snapshot images in \`<project>/.ars/attachments/\`. All commands automatically
 walk up directories from \`cwd\` to locate the nearest \`.ars/ars.db\`.
 
 ## Recommended Agent Workflow
-1. Pull open remarks (and unapproved video transcript edits) in one batch:
+1. Pull open remarks (and unapproved video/audio transcript edits) in one batch:
    ars pull --status open --format md
 2. Inspect every attachment \`abs_path\` (and target image file or auto-captured video frame snapshot) with \`read_file\`.
-3. Locate the exact element/region/frame/segment via the anchor fields:
+3. Locate the exact element/region/frame/timestamp/segment via the anchor fields:
    - Web: \`web-element\`, \`web-region\`, \`web-page\` (selector, fallbackSelectors, sectionTitle, textExcerpt, rect, viewport, scroll)
    - Image: \`image-point\`, \`image-region\`, \`image-page\` (xPct, yPct, wPct, hPct, naturalWidth, naturalHeight)
    - Video: \`video-point\`, \`video-region\` (timeMs as MM:SS.mmm, frame #N, xPct, yPct, wPct, hPct, videoWidth, videoHeight, segmentId, subtitleExcerpt, frame snapshot \`abs_path\`), \`video-transcript\` (segmentId, startMs–endMs, originalText, editedText, selectedText)
-4. Check \`Transcript Edits\` (\`transcriptDiffs\` in JSON) for unapproved inline subtitle edits made by reviewers.
+   - Audio: \`audio-point\` (timeMs as MM:SS.mmm, segmentId, subtitleExcerpt), \`audio-region\` (startMs ~ endMs, duration, segmentId, subtitleExcerpt), \`audio-transcript\` (segmentId, startMs–endMs, originalText, editedText, selectedText)
+4. Check \`Transcript Edits\` (\`transcriptDiffs\` in JSON) for unapproved inline transcript edits made by reviewers.
 5. Implement fixes and verify.
 6. Write back resolution notes:
    ars resolve <seq_no...> --note "<summary of changes and verification>"
@@ -213,6 +228,8 @@ walk up directories from \`cwd\` to locate the nearest \`.ars/ars.db\`.
 - ars add-image <path...> [--title <title>]
 - ars add-video <paths...> [--title <title>] [--data <jsonPath>] [--subtitles <path>] [--fps <fps>]
 - ars import-videos <manifestPath>
+- ars add-audio <paths...> [--title <title>] [--data <jsonPath>] [--subtitles <path>]
+- ars import-audios <manifestPath>
 - ars list [--status open|in_progress|resolved|dismissed|all] [--target <id>] [--json]
 - ars pull [--status open|in_progress|resolved|dismissed|all] [--format md|json] [--ids 1,2] [--target <id>]
 - ars resolve <seq_no...> --note "<fix note>"
@@ -235,6 +252,7 @@ export async function runCli(
   const writeErr = io.stderr ?? ((s: string) => process.stderr.write(s));
   const loadServer = io.loadServerModule ?? defaultLoadServerModule;
   const probeVideo = io.probeVideo ?? probeVideoWithFfprobe;
+  const probeAudio = io.probeAudio ?? probeAudioWithFfprobe;
 
   const program = new Command();
   program
@@ -500,10 +518,15 @@ export async function runCli(
           },
         );
 
-        const outcomes = upsertVideoBatch(workspaceRoot, requests);
+        const outcomes = upsertMediaBatch(
+          workspaceRoot,
+          'video',
+          requests,
+          (ws, req) => ws.repo.upsertVideoTarget(req),
+        );
         for (const { existed, result } of outcomes) {
           writeOut(
-            `${formatVideoSummaryLine(existed ? 'Updated' : 'Registered', result)}\n`,
+            `${formatMediaSummaryLine('video', existed ? 'Updated' : 'Registered', result)}\n`,
           );
         }
       },
@@ -541,20 +564,161 @@ export async function runCli(
         },
       );
 
-      const outcomes = upsertVideoBatch(workspaceRoot, requests);
+      const outcomes = upsertMediaBatch(
+        workspaceRoot,
+        'video',
+        requests,
+        (ws, req) => ws.repo.upsertVideoTarget(req),
+      );
       let totalSegments = 0;
       let totalMarkers = 0;
       for (const { existed, result } of outcomes) {
         totalSegments += result.segments.length;
         totalMarkers += result.markers.length;
         writeOut(
-          `${formatVideoSummaryLine(existed ? 'Updated' : 'Registered', result)}\n`,
+          `${formatMediaSummaryLine('video', existed ? 'Updated' : 'Registered', result)}\n`,
         );
       }
 
       const manifestRef = computeTargetRef(workspaceRoot, manifestAbsPath);
       writeOut(
         `Imported ${outcomes.length} video(s) from ${manifestRef} (${totalSegments} segments, ${totalMarkers} markers total).\n`,
+      );
+    });
+
+  // 3d. ars add-audio
+  program
+    .command('add-audio <paths...>')
+    .description('Register one or more local audio files as review targets')
+    .option(
+      '--title <title>',
+      'Custom target title (only when registering a single audio)',
+    )
+    .option(
+      '--data <jsonPath>',
+      'Single-audio JSON or 1-item AudioImportManifest JSON (only when registering a single audio)',
+    )
+    .option(
+      '--subtitles <path>',
+      'Subtitle/transcript file (.srt, .vtt, .json) (only when registering a single audio)',
+    )
+    .action(
+      (
+        audioPaths: string[],
+        opts: {
+          title?: string;
+          data?: string;
+          subtitles?: string;
+        },
+      ) => {
+        if (
+          audioPaths.length > 1 &&
+          (opts.title || opts.data || opts.subtitles)
+        ) {
+          throw new Error(
+            '--title, --data, and --subtitles can only be used when adding a single audio.',
+          );
+        }
+
+        const workspaceRoot = requireArsRoot(cwd);
+
+        const dataAbsPath = opts.data
+          ? path.resolve(cwd, opts.data)
+          : undefined;
+        const dataItem = dataAbsPath
+          ? parseAudioDataFile(dataAbsPath, audioPaths[0]!)
+          : undefined;
+
+        const subtitlesAbsPath = opts.subtitles
+          ? path.resolve(cwd, opts.subtitles)
+          : undefined;
+
+        const requests: UpsertAudioTargetRequest[] = audioPaths.map(
+          (rawPath) => {
+            const file = resolveExistingAudioFile(rawPath, [cwd]);
+            return buildAudioUpsertRequest({
+              workspaceRoot,
+              rawPath,
+              file,
+              title: opts.title ?? dataItem?.title,
+              durationMs: dataItem?.durationMs,
+              sampleRate: dataItem?.sampleRate,
+              channels: dataItem?.channels,
+              bitrate: dataItem?.bitrate,
+              segments: dataItem?.segments,
+              markers: dataItem?.markers,
+              subtitlesAbsPath,
+              sourceManifestPath: dataAbsPath,
+              probeAudio,
+            });
+          },
+        );
+
+        const outcomes = upsertMediaBatch(
+          workspaceRoot,
+          'audio',
+          requests,
+          (ws, req) => ws.repo.upsertAudioTarget(req),
+        );
+        for (const { existed, result } of outcomes) {
+          writeOut(
+            `${formatMediaSummaryLine('audio', existed ? 'Updated' : 'Registered', result)}\n`,
+          );
+        }
+      },
+    );
+
+  // 3e. ars import-audios
+  program
+    .command('import-audios <manifestPath>')
+    .description(
+      'Import one or more audio files with transcripts and AI highlight markers from a JSON manifest',
+    )
+    .action((manifestPath: string) => {
+      const workspaceRoot = requireArsRoot(cwd);
+      const manifestAbsPath = path.resolve(cwd, manifestPath);
+      const manifest = parseAudioImportManifestFile(manifestAbsPath);
+      const manifestDir = path.dirname(manifestAbsPath);
+
+      const requests: UpsertAudioTargetRequest[] = manifest.audios.map(
+        (item) => {
+          const file = resolveExistingAudioFile(item.path, [manifestDir, cwd]);
+          return buildAudioUpsertRequest({
+            workspaceRoot,
+            rawPath: item.path,
+            file,
+            title: item.title,
+            durationMs: item.durationMs,
+            sampleRate: item.sampleRate,
+            channels: item.channels,
+            bitrate: item.bitrate,
+            segments: item.segments,
+            markers: item.markers,
+            sourceManifestPath: manifestAbsPath,
+            probeAudio,
+          });
+        },
+      );
+
+      const outcomes = upsertMediaBatch(
+        workspaceRoot,
+        'audio',
+        requests,
+        (ws, req) => ws.repo.upsertAudioTarget(req),
+      );
+      let totalSegments = 0;
+      let totalMarkers = 0;
+      for (const { existed, result } of outcomes) {
+        totalSegments += result.segments.length;
+        totalMarkers += result.markers.length;
+        writeOut(
+          `${formatMediaSummaryLine('audio', existed ? 'Updated' : 'Registered', result)}\n`,
+        );
+      }
+
+      const manifestRef = computeTargetRef(workspaceRoot, manifestAbsPath);
+      writeOut(
+        `Imported ${outcomes.length} audio(s) from ${manifestRef} (${totalSegments} segments, ${totalMarkers} markers total).\n`,
       );
     });
 
@@ -635,7 +799,7 @@ export async function runCli(
   program
     .command('pull')
     .description(
-      'Batch-export remarks with exact DOM/image/video anchors, transcript diffs, and absolute attachment paths',
+      'Batch-export remarks with exact DOM/image/video/audio anchors, transcript diffs, and absolute attachment paths',
     )
     .option(
       '--status <status>',

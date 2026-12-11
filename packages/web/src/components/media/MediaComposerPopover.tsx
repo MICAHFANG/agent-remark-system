@@ -7,8 +7,9 @@ import {
   type ClipboardEvent as ReactClipboardEvent,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from 'react';
-import { Camera, Check, Loader2, Plus, X } from 'lucide-react';
+import { Loader2, Plus, X } from 'lucide-react';
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   MAX_ATTACHMENTS_PER_REMARK,
@@ -32,23 +33,42 @@ import {
 import {
   CATEGORY_LABEL,
   CATEGORY_OPTIONS,
-  formatVideoTimeMs,
   SEVERITY_META,
   SEVERITY_OPTIONS,
 } from '../../lib/labels';
-import type {
-  DraftImageAttachment,
-  LightboxImage,
-  VideoDraftAnchor,
-} from '../../types/workbench';
+import type { DraftImageAttachment, LightboxImage } from '../../types/workbench';
+import {
+  MediaComposerMenu,
+  type MediaCommandSelection,
+} from './MediaComposerMenu';
 
-export interface VideoFrameComposerProps {
-  anchor: VideoDraftAnchor;
-  openedAt: number;
-  initialContent?: string;
-  sourceMarkerLabel?: string | null;
-  videoRect: { left: number; top: number; width: number; height: number };
+interface CommandMenuState {
+  kind: ComposerCommandKind;
+  triggerMatch: CommandTriggerMatch | null;
+  activeIndex: number;
+}
+
+export interface MediaComposerPopoverProps {
+  /** Anchor rectangle in viewportSize coordinate space */
+  anchorRect: BoxRect;
   viewportSize: { width: number; height: number };
+  openedAt: number;
+  width?: number;
+  dotClassName?: string;
+  dialogLabel: string;
+  textareaLabel: string;
+  title: string;
+  timecodeBadge: string;
+  headerExtra?: ReactNode;
+  contextBanner?: string | null;
+  placeholder: string;
+  footerHint: string;
+  microBarStatus?: ReactNode;
+  microBarDragStatus?: ReactNode;
+  defaultCategory?: RemarkCategory;
+  initialContent?: string;
+  maxAttachments?: number;
+  attachmentLimitMessage?: string;
   submitting: boolean;
   onCancel: () => void;
   onSubmit: (payload: {
@@ -61,30 +81,34 @@ export interface VideoFrameComposerProps {
   onNotify: (variant: 'info' | 'success' | 'error', message: string) => void;
 }
 
-interface CommandMenuState {
-  kind: ComposerCommandKind;
-  triggerMatch: CommandTriggerMatch | null;
-  activeIndex: number;
-}
-
-const COMPOSER_WIDTH = 328;
 const DEFAULT_COMPOSER_HEIGHT = 216;
-// Reserve 1 attachment slot for the auto-captured video frame snapshot
-const MAX_MANUAL_ATTACHMENTS = Math.max(1, MAX_ATTACHMENTS_PER_REMARK - 1);
 
-export function VideoFrameComposer({
-  anchor,
-  openedAt,
-  initialContent = '',
-  sourceMarkerLabel,
-  videoRect,
+export function MediaComposerPopover({
+  anchorRect,
   viewportSize,
+  openedAt,
+  width = 336,
+  dotClassName = 'bg-[#f5f5f5]',
+  dialogLabel,
+  textareaLabel,
+  title,
+  timecodeBadge,
+  headerExtra,
+  contextBanner,
+  placeholder,
+  footerHint,
+  microBarStatus,
+  microBarDragStatus,
+  defaultCategory = 'other',
+  initialContent = '',
+  maxAttachments = MAX_ATTACHMENTS_PER_REMARK,
+  attachmentLimitMessage,
   submitting,
   onCancel,
   onSubmit,
   onOpenLightbox,
   onNotify,
-}: VideoFrameComposerProps) {
+}: MediaComposerPopoverProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
@@ -92,7 +116,8 @@ export function VideoFrameComposer({
 
   const [composerHeight, setComposerHeight] = useState(DEFAULT_COMPOSER_HEIGHT);
   const [draftContent, setDraftContent] = useState(initialContent);
-  const [draftCategory, setDraftCategory] = useState<RemarkCategory>('visual');
+  const [draftCategory, setDraftCategory] =
+    useState<RemarkCategory>(defaultCategory);
   const [draftSeverity, setDraftSeverity] = useState<RemarkSeverity>('normal');
   const [draftAttachments, setDraftAttachments] = useState<
     DraftImageAttachment[]
@@ -106,7 +131,7 @@ export function VideoFrameComposer({
   // Reset form when composer opens for a new anchor
   useEffect(() => {
     setDraftContent(initialContent);
-    setDraftCategory('visual');
+    setDraftCategory(defaultCategory);
     setDraftSeverity('normal');
     setDraftAttachments([]);
     setCommandMenu(null);
@@ -120,7 +145,7 @@ export function VideoFrameComposer({
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [openedAt, initialContent]);
+  }, [openedAt, initialContent, defaultCategory]);
 
   // Measure live card height for accurate smart placement and tether
   useEffect(() => {
@@ -151,12 +176,12 @@ export function VideoFrameComposer({
       if (files.length === 0) return;
       const remaining = Math.max(
         0,
-        MAX_MANUAL_ATTACHMENTS - draftAttachmentsRef.current.length,
+        maxAttachments - draftAttachmentsRef.current.length,
       );
       if (remaining === 0) {
         onNotify(
           'error',
-          `除自动截帧外最多可附加 ${MAX_MANUAL_ATTACHMENTS} 张参考图`,
+          attachmentLimitMessage ?? `最多可附加 ${maxAttachments} 张参考图`,
         );
         return;
       }
@@ -175,7 +200,7 @@ export function VideoFrameComposer({
         onNotify('error', err instanceof Error ? err.message : '图片解析失败');
       }
     },
-    [onNotify],
+    [maxAttachments, attachmentLimitMessage, onNotify],
   );
 
   // Global Cmd+V paste into open composer
@@ -263,11 +288,11 @@ export function VideoFrameComposer({
   };
 
   const applyCommandSelection = useCallback(
-    (kind: ComposerCommandKind, value: RemarkCategory | RemarkSeverity) => {
-      if (kind === 'category') {
-        setDraftCategory(value as RemarkCategory);
+    (selection: MediaCommandSelection) => {
+      if (selection.kind === 'category') {
+        setDraftCategory(selection.value);
       } else {
-        setDraftSeverity(value as RemarkSeverity);
+        setDraftSeverity(selection.value);
       }
 
       const activeTrigger = commandMenu?.triggerMatch ?? null;
@@ -321,13 +346,15 @@ export function VideoFrameComposer({
     }
 
     if (commandMenu) {
-      const options =
-        commandMenu.kind === 'category' ? CATEGORY_OPTIONS : SEVERITY_OPTIONS;
+      const optionCount =
+        commandMenu.kind === 'category'
+          ? CATEGORY_OPTIONS.length
+          : SEVERITY_OPTIONS.length;
       if (event.key === 'ArrowDown') {
         event.preventDefault();
         setCommandMenu((prev) =>
           prev
-            ? { ...prev, activeIndex: (prev.activeIndex + 1) % options.length }
+            ? { ...prev, activeIndex: (prev.activeIndex + 1) % optionCount }
             : prev,
         );
         return;
@@ -338,8 +365,7 @@ export function VideoFrameComposer({
           prev
             ? {
                 ...prev,
-                activeIndex:
-                  (prev.activeIndex - 1 + options.length) % options.length,
+                activeIndex: (prev.activeIndex - 1 + optionCount) % optionCount,
               }
             : prev,
         );
@@ -351,9 +377,16 @@ export function VideoFrameComposer({
         !event.ctrlKey
       ) {
         event.preventDefault();
-        const picked = options[commandMenu.activeIndex];
-        if (picked) {
-          applyCommandSelection(commandMenu.kind, picked.value);
+        if (commandMenu.kind === 'category') {
+          const picked = CATEGORY_OPTIONS[commandMenu.activeIndex];
+          if (picked) {
+            applyCommandSelection({ kind: 'category', value: picked.value });
+          }
+        } else {
+          const picked = SEVERITY_OPTIONS[commandMenu.activeIndex];
+          if (picked) {
+            applyCommandSelection({ kind: 'severity', value: picked.value });
+          }
         }
         return;
       }
@@ -405,28 +438,16 @@ export function VideoFrameComposer({
     }
   };
 
-  const smartLayout = useMemo(() => {
-    let anchorRect: BoxRect;
-    if (anchor.kind === 'video-point') {
-      const cx = videoRect.left + (anchor.xPct / 100) * videoRect.width;
-      const cy = videoRect.top + (anchor.yPct / 100) * videoRect.height;
-      anchorRect = { x: cx - 14, y: cy - 14, width: 28, height: 28 };
-    } else {
-      anchorRect = {
-        x: videoRect.left + (anchor.xPct / 100) * videoRect.width,
-        y: videoRect.top + (anchor.yPct / 100) * videoRect.height,
-        width: (anchor.wPct / 100) * videoRect.width,
-        height: (anchor.hPct / 100) * videoRect.height,
-      };
-    }
-
-    return computeSmartPopoverPosition(
-      anchorRect,
-      { width: COMPOSER_WIDTH, height: composerHeight },
-      viewportSize,
-      { gap: 16, margin: 10 },
-    );
-  }, [anchor, videoRect, composerHeight, viewportSize]);
+  const smartLayout = useMemo(
+    () =>
+      computeSmartPopoverPosition(
+        anchorRect,
+        { width, height: composerHeight },
+        viewportSize,
+        { gap: 16, margin: 10 },
+      ),
+    [anchorRect, width, composerHeight, viewportSize],
+  );
 
   const openMenuUpward =
     smartLayout.top + composerHeight > viewportSize.height - 190;
@@ -473,47 +494,43 @@ export function VideoFrameComposer({
         ref={cardRef}
         data-ars-interactive="true"
         role="dialog"
-        aria-label="新建视频画面批注"
+        aria-label={dialogLabel}
         style={{
           left: smartLayout.left,
           top: smartLayout.top,
-          width: COMPOSER_WIDTH,
+          width,
         }}
         onMouseDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
-        className={`absolute z-40 rounded-[10px] border border-[#555555] bg-[#111111] p-3 text-[#f5f5f5] shadow-[0_14px_36px_rgba(0,0,0,0.78)] ars-composer-enter-${smartLayout.placement}`}
+        className={`absolute z-40 rounded-[10px] border border-[#555555] bg-[#111111] p-3 text-[#f5f5f5] shadow-[0_14px_36px_rgba(0,0,0,0.8)] ars-composer-enter-${smartLayout.placement}`}
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-[#f5f5f5] shrink-0" />
-            <span className="text-[12px] font-bold truncate">
-              {anchor.kind === 'video-point' ? '画面打点批注' : '画面框选批注'}
-            </span>
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${dotClassName}`} />
+            <span className="text-[12px] font-bold truncate">{title}</span>
             <span className="ars-font-dot text-[10px] text-[#aaaaaa] px-1.5 py-[1px] rounded-[3px] bg-[#252525] border border-[#333333] shrink-0">
-              {formatVideoTimeMs(anchor.timeMs)}
-              {anchor.frame != null ? ` · F${anchor.frame}` : ''}
+              {timecodeBadge}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            title="收起气泡 (Esc)"
-            aria-label="收起气泡"
-            className="ars-icon-btn w-[22px] h-[22px] shrink-0"
-          >
-            <X className="w-[13px] h-[13px]" strokeWidth={1.75} />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {headerExtra}
+            <button
+              type="button"
+              onClick={onCancel}
+              title="收起气泡 (Esc)"
+              aria-label="收起气泡"
+              className="ars-icon-btn w-[22px] h-[22px] shrink-0"
+            >
+              <X className="w-[13px] h-[13px]" strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
 
         {/* Optional Source Marker or Matched Subtitle Context */}
-        {(sourceMarkerLabel || anchor.subtitleExcerpt) && (
+        {contextBanner && (
           <div className="mb-2 px-2 py-1 rounded-[4px] bg-[#191919] border border-[#2a2a2a] text-[10px] text-[#999999] truncate">
-            {sourceMarkerLabel ? (
-              <span>基于图钉：{sourceMarkerLabel}</span>
-            ) : (
-              <span>当前字幕：「{anchor.subtitleExcerpt}」</span>
-            )}
+            {contextBanner}
           </div>
         )}
 
@@ -561,7 +578,7 @@ export function VideoFrameComposer({
               }}
               onChange={(event) => {
                 const nextValue = event.target.value;
-                const caret = event.target.selectionStart ?? nextValue.length;
+                const caret = event.currentTarget.selectionStart ?? nextValue.length;
                 setDraftContent(nextValue);
                 syncCommandTrigger(nextValue, caret);
               }}
@@ -573,8 +590,8 @@ export function VideoFrameComposer({
                 );
               }}
               onKeyDown={handleTextareaKeyDown}
-              placeholder="描述画面修改意见…（输入 c 选分类、p 选优先级，支持 ⌘V 贴参考图）"
-              aria-label="画面批注内容"
+              placeholder={placeholder}
+              aria-label={textareaLabel}
               className="w-full min-h-[62px] max-h-[160px] px-2.5 pt-2 pb-1.5 bg-transparent border-0 text-[12px] leading-[1.5] text-[#f5f5f5] placeholder:text-[#777777] resize-none focus:outline-none block"
             />
 
@@ -626,9 +643,9 @@ export function VideoFrameComposer({
               <div className="flex items-center gap-1 min-w-0">
                 <button
                   type="button"
-                  disabled={draftAttachments.length >= MAX_MANUAL_ATTACHMENTS}
+                  disabled={draftAttachments.length >= maxAttachments}
                   onClick={() => attachmentInputRef.current?.click()}
-                  title={`上传参考图（支持 ⌘V 粘贴或拖拽，最多 ${MAX_MANUAL_ATTACHMENTS} 张）`}
+                  title={`上传参考图（支持 ⌘V 粘贴或拖拽，最多 ${maxAttachments} 张）`}
                   aria-label="上传参考图"
                   className="inline-flex items-center justify-center w-[22px] h-[22px] rounded-[3px] bg-[#111111] hover:bg-[#050505] border border-[#444444] hover:border-[#f5f5f5] text-[#f5f5f5] disabled:opacity-40 transition-colors shrink-0"
                 >
@@ -637,7 +654,7 @@ export function VideoFrameComposer({
 
                 {draftAttachments.length > 0 && (
                   <span className="ars-font-dot text-[10px] text-[#888888] px-0.5 shrink-0">
-                    {draftAttachments.length}/{MAX_MANUAL_ATTACHMENTS}
+                    {draftAttachments.length}/{maxAttachments}
                   </span>
                 )}
 
@@ -680,90 +697,38 @@ export function VideoFrameComposer({
                 </button>
               </div>
 
-              <span className="inline-flex items-center gap-1 text-[10px] text-[#6cc794] shrink-0 select-none">
-                <Camera className="w-3 h-3" />
-                <span>{dragOver ? '松开贴图' : '自动截帧'}</span>
-              </span>
+              {dragOver
+                ? (microBarDragStatus ?? (
+                    <span className="text-[10px] text-[#f5f5f5] shrink-0 select-none">
+                      松开贴图
+                    </span>
+                  ))
+                : microBarStatus}
             </div>
           </div>
 
           {/* Floating Command Menu */}
           {commandMenu && (
-            <div
-              role="listbox"
-              aria-label={
-                commandMenu.kind === 'category' ? '选择分类' : '选择优先级'
+            <MediaComposerMenu
+              kind={commandMenu.kind}
+              activeIndex={commandMenu.activeIndex}
+              selectedCategory={draftCategory}
+              selectedSeverity={draftSeverity}
+              openUpward={openMenuUpward}
+              onHoverIndex={(idx) =>
+                setCommandMenu((prev) =>
+                  prev ? { ...prev, activeIndex: idx } : prev,
+                )
               }
-              className={`absolute left-0 right-0 z-50 rounded-[6px] border border-[#555555] bg-[#111111] p-1 shadow-[0_12px_28px_rgba(0,0,0,0.75)] ${
-                openMenuUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-              }`}
-            >
-              <div className="px-2 py-1 flex items-center justify-between text-[10px] text-[#777777] border-b border-[#222222] mb-1">
-                <span>
-                  {commandMenu.kind === 'category' ? '选择批注分类' : '选择优先级'}
-                </span>
-                <span className="ars-font-dot">↑↓ 选择 · ↵ 确认</span>
-              </div>
-
-              {(commandMenu.kind === 'category'
-                ? CATEGORY_OPTIONS
-                : SEVERITY_OPTIONS
-              ).map((opt, idx) => {
-                const isActive = idx === commandMenu.activeIndex;
-                const isSelected =
-                  commandMenu.kind === 'category'
-                    ? draftCategory === opt.value
-                    : draftSeverity === opt.value;
-                const isBlocker =
-                  commandMenu.kind === 'severity' && opt.value === 'blocker';
-
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onMouseEnter={() =>
-                      setCommandMenu((prev) =>
-                        prev ? { ...prev, activeIndex: idx } : prev,
-                      )
-                    }
-                    onClick={() =>
-                      applyCommandSelection(commandMenu.kind, opt.value)
-                    }
-                    className={`w-full px-2 py-1.5 rounded-[4px] flex items-center justify-between text-[12px] text-left transition-colors ${
-                      isActive
-                        ? 'bg-[#252525] text-[#ffffff]'
-                        : 'text-[#f5f5f5] hover:bg-[#1a1a1a]'
-                    }`}
-                  >
-                    <span
-                      className={`flex items-center gap-1.5 ${
-                        isBlocker ? 'text-[#f3b2b2]' : ''
-                      }`}
-                    >
-                      {isBlocker && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#b85c5c]" />
-                      )}
-                      <span>{opt.label}</span>
-                    </span>
-                    {isSelected && (
-                      <Check className="w-3.5 h-3.5 text-[#16884c]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+              onSelect={applyCommandSelection}
+            />
           )}
         </div>
 
         {/* Footer */}
         <div className="flex items-center justify-between gap-2">
           <span className="ars-font-dot text-[11px] text-[#777777] truncate min-w-0">
-            {anchor.kind === 'video-point'
-              ? `点选 (${anchor.xPct.toFixed(0)}%, ${anchor.yPct.toFixed(0)}%)`
-              : `框选 ${anchor.wPct.toFixed(0)}%×${anchor.hPct.toFixed(0)}%`}
+            {footerHint}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCheck, FileText, Loader2 } from 'lucide-react';
 import type {
+  AudioTranscriptAnchor,
   RemarkCategory,
   RemarkSeverity,
   RemarkWithRelations,
@@ -8,6 +9,7 @@ import type {
   VideoMarkerRecord,
   VideoSegmentRecord,
   VideoSegmentStats,
+  VideoTranscriptAnchor,
 } from '@ars/core/types';
 import { getVideoAnchorSegmentId } from '../../lib/labels';
 import { TranscriptSegmentCard } from './TranscriptSegmentCard';
@@ -15,12 +17,13 @@ import { TranscriptSegmentCard } from './TranscriptSegmentCard';
 type TranscriptFilter = 'all' | 'unapproved' | 'edited';
 
 export interface VideoTranscriptPanelProps {
+  targetKind?: 'video' | 'audio';
   segments: VideoSegmentRecord[];
   stats: VideoSegmentStats;
   markers: VideoMarkerRecord[];
   remarks: RemarkWithRelations[];
   currentTimeMs: number;
-  fps: number;
+  fps: number | null;
   selectedRemarkId: string | null;
   focusSegmentId: string | null;
   focusNonce: number;
@@ -38,12 +41,14 @@ export interface VideoTranscriptPanelProps {
       category: RemarkCategory;
       severity: RemarkSeverity;
     },
+    anchor: VideoTranscriptAnchor | AudioTranscriptAnchor,
   ) => Promise<void>;
   onSelectRemark: (remark: RemarkWithRelations) => void;
   onAnnotateFromMarker: (marker: VideoMarkerRecord) => void;
 }
 
 export function VideoTranscriptPanel({
+  targetKind = 'video',
   segments,
   stats,
   markers,
@@ -165,10 +170,14 @@ export function VideoTranscriptPanel({
   const approvedPct =
     stats.total > 0 ? Math.round((stats.approved / stats.total) * 100) : 0;
 
+  const isAudio = targetKind === 'audio';
+
   return (
     <section
       aria-label="同步文字稿审校"
-      className="flex flex-col min-h-0 bg-[#111111] border-l border-[#222222] overflow-hidden h-full"
+      className={`flex flex-col min-h-0 bg-[#111111] overflow-hidden h-full ${
+        isAudio ? 'border-t border-[#222222]' : 'border-l border-[#222222]'
+      }`}
     >
       {/* Header: Progress + Filters + Approve All */}
       <div className="px-3 py-2.5 border-b border-[#222222] flex flex-col gap-2 shrink-0">
@@ -278,14 +287,16 @@ export function VideoTranscriptPanel({
           <div className="rounded-[8px] border border-dashed border-[#383838] bg-[#101010] p-5 text-center space-y-1.5 my-4">
             <FileText className="w-5 h-5 text-[#666666] mx-auto" />
             <p className="text-[12px] font-medium text-[#f5f5f5]">
-              该视频暂无导入字幕段
+              {isAudio ? '该音频暂无导入字幕段' : '该视频暂无导入字幕段'}
             </p>
             <p className="text-[11px] text-[#888888] leading-[1.5]">
               可通过{' '}
               <code className="font-mono text-[#f5f5f5] bg-[#252525] px-1 rounded">
-                ars add-video --subtitles
+                {isAudio
+                  ? 'ars add-audio --subtitles'
+                  : 'ars add-video --subtitles'}
               </code>{' '}
-              或 manifest JSON 导入帧同步文稿。
+              或 manifest JSON 导入{isAudio ? '时间同步文稿' : '帧同步文稿'}。
             </p>
           </div>
         ) : filteredSegments.length === 0 ? (
@@ -334,7 +345,29 @@ export function VideoTranscriptPanel({
                 );
               }}
               onCreateRemark={async (payload) => {
-                await onCreateTranscriptRemark(seg, payload);
+                const anchor: VideoTranscriptAnchor | AudioTranscriptAnchor =
+                  isAudio
+                    ? {
+                        kind: 'audio-transcript',
+                        segmentId: seg.id,
+                        startMs: seg.startMs,
+                        endMs: seg.endMs,
+                        originalText: seg.originalText,
+                        ...(seg.editedText
+                          ? { editedText: seg.editedText }
+                          : {}),
+                      }
+                    : {
+                        kind: 'video-transcript',
+                        segmentId: seg.id,
+                        startMs: seg.startMs,
+                        endMs: seg.endMs,
+                        originalText: seg.originalText,
+                        ...(seg.editedText
+                          ? { editedText: seg.editedText }
+                          : {}),
+                      };
+                await onCreateTranscriptRemark(seg, payload, anchor);
                 setRemarkingSegmentId(null);
               }}
               onSelectRemark={onSelectRemark}

@@ -31,11 +31,14 @@ import {
   UpdateRemarkRequestSchema,
   UpdateTargetRequestSchema,
   UpdateVideoSegmentRequestSchema,
+  UpsertAudioTargetRequestSchema,
   UpsertVideoTargetRequestSchema,
   deriveAnchorType,
   type Anchor,
   type AttachmentKind,
   type AttachmentRecord,
+  type AudioDataResponse,
+  type AudioTargetMeta,
   type CreateRemarkRequest,
   type CreateTargetRequest,
   type CreateVideoMarkerRequest,
@@ -51,11 +54,15 @@ import {
   type UpdateRemarkRequest,
   type UpdateTargetRequest,
   type UpdateVideoSegmentRequest,
+  type UpsertAudioTargetRequest,
   type UpsertVideoTargetRequest,
   type VideoDataResponse,
+  type VideoMarkerInput,
   type VideoMarkerRecord,
+  type VideoSegmentInput,
   type VideoSegmentRecord,
   type VideoSegmentStats,
+  type VideoTargetMeta,
   type VideoTranscriptDiffItem,
 } from './types.js';
 import { msToFrame } from './video-subtitles.js';
@@ -267,9 +274,11 @@ export interface ArsRepository {
   getAttachmentById(id: string): AttachmentRecord | null;
   deleteAttachment(id: string): boolean;
 
-  // Video Annotation
+  // Video & Audio Annotation
   upsertVideoTarget(input: UpsertVideoTargetRequest): VideoDataResponse;
   getVideoData(targetId: string): VideoDataResponse | null;
+  upsertAudioTarget(input: UpsertAudioTargetRequest): AudioDataResponse;
+  getAudioData(targetId: string): AudioDataResponse | null;
   updateVideoSegment(
     targetId: string,
     segmentId: string,
@@ -578,7 +587,7 @@ export function createArsRepository(
         const isWebAnchor = data.anchor.kind.startsWith('web-');
         if (!isWebAnchor) {
           throw new ArsValidationError(
-            'targetId is required when creating an image or video remark.',
+            'targetId is required when creating an image, video, or audio remark.',
           );
         }
         const metaRow = db
@@ -978,7 +987,7 @@ export function createArsRepository(
     return true;
   }
 
-  function readVideoDataForTarget(target: TargetRecord): VideoDataResponse {
+  function readMediaDataForTarget(target: TargetRecord): VideoDataResponse {
     const segmentRows = db
       .select()
       .from(videoSegmentsTable)
@@ -1005,42 +1014,31 @@ export function createArsRepository(
     };
   }
 
-  function upsertVideoTarget(
-    input: UpsertVideoTargetRequest,
-  ): VideoDataResponse {
-    const parsed = UpsertVideoTargetRequestSchema.safeParse(input);
-    if (!parsed.success) {
-      throw new ArsValidationError(
-        'Invalid video target payload.',
-        parsed.error.issues,
-      );
-    }
-
-    const data = parsed.data;
+  function upsertMediaTarget(params: {
+    kind: 'video' | 'audio';
+    title: string;
+    ref: string;
+    meta: VideoTargetMeta | AudioTargetMeta;
+    fps?: number;
+    segments?: VideoSegmentInput[];
+    markers?: VideoMarkerInput[];
+  }): VideoDataResponse {
+    const { kind, title, ref, meta, fps, segments, markers } = params;
     const now = new Date().toISOString();
-    const fps =
-      data.meta.fps !== undefined &&
-      data.meta.fps !== null &&
-      Number.isFinite(data.meta.fps) &&
-      data.meta.fps > 0
-        ? data.meta.fps
-        : undefined;
 
     const tx = sqlite.transaction(() => {
       const existing = db
         .select()
         .from(targetsTable)
-        .where(
-          and(eq(targetsTable.kind, 'video'), eq(targetsTable.ref, data.ref)),
-        )
+        .where(and(eq(targetsTable.kind, kind), eq(targetsTable.ref, ref)))
         .get();
 
       const targetRow = existing
         ? db
             .update(targetsTable)
             .set({
-              title: data.title,
-              metaJson: JSON.stringify(data.meta),
+              title,
+              metaJson: JSON.stringify(meta),
             })
             .where(eq(targetsTable.id, existing.id))
             .returning()
@@ -1049,16 +1047,16 @@ export function createArsRepository(
             .insert(targetsTable)
             .values({
               id: crypto.randomUUID(),
-              kind: 'video',
-              title: data.title,
-              ref: data.ref,
-              metaJson: JSON.stringify(data.meta),
+              kind,
+              title,
+              ref,
+              metaJson: JSON.stringify(meta),
               createdAt: now,
             })
             .returning()
             .get();
 
-      if (data.segments !== undefined) {
+      if (segments !== undefined) {
         const existingSegments = db
           .select()
           .from(videoSegmentsTable)
@@ -1088,7 +1086,7 @@ export function createArsRepository(
         }
 
         const matchedExistingIds = new Set<string>();
-        const normalizedIncoming = data.segments.map((seg, idx) => {
+        const normalizedIncoming = segments.map((seg, idx) => {
           const startMs = Math.round(seg.startMs);
           const endMs = Math.round(Math.max(seg.startMs, seg.endMs));
           return {
@@ -1112,7 +1110,7 @@ export function createArsRepository(
           };
         });
 
-        // Two-pass matching so explicit ids and exact content/timing matches claim
+        // Three-pass matching so explicit ids and exact content/timing matches claim
         // their rows before falling back to seqNo matching.
         const matchedRowByIndex = new Array<VideoSegmentRow | null>(
           normalizedIncoming.length,
@@ -1243,7 +1241,7 @@ export function createArsRepository(
         }
       }
 
-      if (data.markers !== undefined) {
+      if (markers !== undefined) {
         const existingMarkers = db
           .select()
           .from(videoMarkersTable)
@@ -1266,7 +1264,7 @@ export function createArsRepository(
         }
 
         const matchedMarkerIds = new Set<string>();
-        const normalizedMarkers = data.markers.map((marker) => {
+        const normalizedMarkers = markers.map((marker) => {
           const timeMs = Math.round(marker.timeMs);
           return {
             marker,
@@ -1371,10 +1369,41 @@ export function createArsRepository(
         }
       }
 
-      return readVideoDataForTarget(toTargetRecord(targetRow));
+      return readMediaDataForTarget(toTargetRecord(targetRow));
     });
 
     return tx.immediate();
+  }
+
+  function upsertVideoTarget(
+    input: UpsertVideoTargetRequest,
+  ): VideoDataResponse {
+    const parsed = UpsertVideoTargetRequestSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new ArsValidationError(
+        'Invalid video target payload.',
+        parsed.error.issues,
+      );
+    }
+
+    const data = parsed.data;
+    const fps =
+      data.meta.fps !== undefined &&
+      data.meta.fps !== null &&
+      Number.isFinite(data.meta.fps) &&
+      data.meta.fps > 0
+        ? data.meta.fps
+        : undefined;
+
+    return upsertMediaTarget({
+      kind: 'video',
+      title: data.title,
+      ref: data.ref,
+      meta: data.meta,
+      fps,
+      segments: data.segments,
+      markers: data.markers,
+    });
   }
 
   function getVideoData(targetId: string): VideoDataResponse | null {
@@ -1386,7 +1415,41 @@ export function createArsRepository(
         { targetId, kind: target.kind },
       );
     }
-    return readVideoDataForTarget(target);
+    return readMediaDataForTarget(target);
+  }
+
+  function upsertAudioTarget(
+    input: UpsertAudioTargetRequest,
+  ): AudioDataResponse {
+    const parsed = UpsertAudioTargetRequestSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new ArsValidationError(
+        'Invalid audio target payload.',
+        parsed.error.issues,
+      );
+    }
+
+    const data = parsed.data;
+    return upsertMediaTarget({
+      kind: 'audio',
+      title: data.title,
+      ref: data.ref,
+      meta: data.meta,
+      segments: data.segments,
+      markers: data.markers,
+    });
+  }
+
+  function getAudioData(targetId: string): AudioDataResponse | null {
+    const target = getTargetById(targetId);
+    if (!target) return null;
+    if (target.kind !== 'audio') {
+      throw new ArsValidationError(
+        `Target "${targetId}" is of kind "${target.kind}", expected "audio".`,
+        { targetId, kind: target.kind },
+      );
+    }
+    return readMediaDataForTarget(target);
   }
 
   function updateVideoSegment(
@@ -1470,9 +1533,9 @@ export function createArsRepository(
           targetId,
         });
       }
-      if (targetRow.kind !== 'video') {
+      if (targetRow.kind !== 'video' && targetRow.kind !== 'audio') {
         throw new ArsValidationError(
-          `Target "${targetId}" is of kind "${targetRow.kind}", expected "video".`,
+          `Target "${targetId}" is of kind "${targetRow.kind}", expected "video" or "audio".`,
           { targetId, kind: targetRow.kind },
         );
       }
@@ -1515,9 +1578,9 @@ export function createArsRepository(
         targetId,
       });
     }
-    if (target.kind !== 'video') {
+    if (target.kind !== 'video' && target.kind !== 'audio') {
       throw new ArsValidationError(
-        `Target "${targetId}" is of kind "${target.kind}", expected "video".`,
+        `Target "${targetId}" is of kind "${target.kind}", expected "video" or "audio".`,
         { targetId, kind: target.kind },
       );
     }
@@ -1576,7 +1639,7 @@ export function createArsRepository(
     filter: { targetId?: string; includeApproved?: boolean } = {},
   ): VideoTranscriptDiffItem[] {
     const conditions: SQL[] = [
-      eq(targetsTable.kind, 'video'),
+      inArray(targetsTable.kind, ['video', 'audio']),
       isNotNull(videoSegmentsTable.editedText),
       sql`${videoSegmentsTable.editedText} != ${videoSegmentsTable.originalText}`,
     ];
@@ -1605,14 +1668,20 @@ export function createArsRepository(
 
     return rows.map(({ segment, target }) => {
       const targetMeta = parseTargetMeta(target.metaJson);
+      const targetKind: 'video' | 'audio' =
+        target.kind === 'audio' ? 'audio' : 'video';
       const videoAbsPath =
         targetMeta?.kind === 'video' ? targetMeta.absPath : undefined;
+      const audioAbsPath =
+        targetMeta?.kind === 'audio' ? targetMeta.absPath : undefined;
 
       return {
         targetId: target.id,
+        targetKind,
         targetTitle: target.title,
         targetRef: target.ref,
         ...(videoAbsPath ? { videoAbsPath } : {}),
+        ...(audioAbsPath ? { audioAbsPath } : {}),
         segmentId: segment.id,
         seqNo: segment.seqNo,
         startMs: segment.startMs,
@@ -1652,6 +1721,8 @@ export function createArsRepository(
     deleteAttachment,
     upsertVideoTarget,
     getVideoData,
+    upsertAudioTarget,
+    getAudioData,
     updateVideoSegment,
     approveAllVideoSegments,
     createVideoMarker,

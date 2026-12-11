@@ -1,15 +1,54 @@
 import { useState } from 'react';
-import { Check, Copy, Film } from 'lucide-react';
+import { AudioLines, Check, Copy, Film } from 'lucide-react';
+import type { MediaKind } from './useMediaData';
 
-export interface VideoEmptyStateProps {
+export interface MediaEmptyStateProps {
+  kind: MediaKind;
   onNotify: (variant: 'info' | 'success' | 'error', message: string) => void;
 }
 
-const SINGLE_CMD = 'ars add-video <video.mp4> --subtitles <captions.srt>';
-const MULTI_CMD = 'ars import-videos <manifest.json>';
+interface EmptyStateCopy {
+  heading: string;
+  description: string;
+  commands: ReadonlyArray<{ label: string; cmd: string }>;
+}
 
-export function VideoEmptyState({ onNotify }: VideoEmptyStateProps) {
+const EMPTY_STATE_COPY: Record<MediaKind, EmptyStateCopy> = {
+  video: {
+    heading: '尚未导入待审阅视频',
+    description:
+      '在终端通过 CLI 注册本地成片（零拷贝）并附带帧同步字幕与 AI 高光图钉：',
+    commands: [
+      {
+        label: '导入单条视频（含可选 SRT/VTT/JSON 字幕）',
+        cmd: 'ars add-video <video.mp4> --subtitles <captions.srt>',
+      },
+      {
+        label: '批量导入多条视频与 AI 高光图钉 Manifest',
+        cmd: 'ars import-videos <manifest.json>',
+      },
+    ],
+  },
+  audio: {
+    heading: '尚未导入待审阅音频',
+    description:
+      '在终端通过 CLI 注册本地音频文件（零拷贝）并附带同步字幕与 AI 高光图钉：',
+    commands: [
+      {
+        label: '导入单条音频（支持 MP3/WAV/M4A/AAC/OGG/FLAC + 字幕）',
+        cmd: 'ars add-audio <audio.mp3> --subtitles <captions.srt>',
+      },
+      {
+        label: '批量导入多条音频与 AI 高光图钉 Manifest',
+        cmd: 'ars import-audios <manifest.json>',
+      },
+    ],
+  },
+};
+
+export function MediaEmptyState({ kind, onNotify }: MediaEmptyStateProps) {
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
+  const copy = EMPTY_STATE_COPY[kind];
 
   const copyCliCommand = async (cmd: string) => {
     try {
@@ -31,29 +70,24 @@ export function VideoEmptyState({ onNotify }: VideoEmptyStateProps) {
         <div className="max-w-[500px] w-full rounded-[10px] border border-dashed border-[#444444] bg-[#111111] p-7 space-y-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-[8px] bg-[#252525] border border-[#333333] flex items-center justify-center text-[#f5f5f5] shrink-0">
-              <Film className="w-5 h-5" strokeWidth={1.75} />
+              {kind === 'audio' ? (
+                <AudioLines className="w-5 h-5" strokeWidth={1.75} />
+              ) : (
+                <Film className="w-5 h-5" strokeWidth={1.75} />
+              )}
             </div>
             <div>
               <h2 className="text-[14px] font-bold text-[#f5f5f5]">
-                尚未导入待审阅视频
+                {copy.heading}
               </h2>
               <p className="text-[12px] text-[#888888] mt-0.5">
-                在终端通过 CLI 注册本地成片（零拷贝）并附带帧同步字幕与 AI 高光图钉：
+                {copy.description}
               </p>
             </div>
           </div>
 
           <div className="space-y-2.5">
-            {[
-              {
-                label: '导入单条视频（含可选 SRT/VTT/JSON 字幕）',
-                cmd: SINGLE_CMD,
-              },
-              {
-                label: '批量导入多条视频与 AI 高光图钉 Manifest',
-                cmd: MULTI_CMD,
-              },
-            ].map((item) => (
+            {copy.commands.map((item) => (
               <div
                 key={item.cmd}
                 className="rounded-[6px] bg-[#090909] border border-[#2c2c2c] p-2.5 space-y-1.5"

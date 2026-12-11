@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AudioLines,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -17,6 +18,7 @@ import { getAttachmentFileUrl } from '../lib/api';
 import {
   CATEGORY_LABEL,
   formatAnchorSummary,
+  formatAudioDurationDelta,
   formatVideoTimeMs,
   SEVERITY_META,
   STATUS_META,
@@ -62,7 +64,10 @@ export function RemarkDetailCard({
   const anchor = remark.anchor;
   const isVideoFrameAnchor =
     anchor.kind === 'video-point' || anchor.kind === 'video-region';
-  const isVideoTranscriptAnchor = anchor.kind === 'video-transcript';
+  const isAudioPointAnchor = anchor.kind === 'audio-point';
+  const isAudioRegionAnchor = anchor.kind === 'audio-region';
+  const isTranscriptAnchor =
+    anchor.kind === 'video-transcript' || anchor.kind === 'audio-transcript';
 
   const severityTagClass =
     remark.severity === 'blocker'
@@ -150,7 +155,46 @@ export function RemarkDetailCard({
             </p>
           )}
         </div>
-      ) : isVideoTranscriptAnchor ? (
+      ) : isAudioPointAnchor ? (
+        <div className="rounded-[5px] bg-[#161616] border border-[#2a2a2a] px-2 py-1.5 flex flex-col gap-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Badge
+              variant="code"
+              size="xs"
+              icon={<AudioLines className="w-2.5 h-2.5 text-[#888888]" />}
+            >
+              {formatVideoTimeMs(anchor.timeMs)}
+            </Badge>
+            <span className="text-[10px] text-[#888888]">波形打点</span>
+          </div>
+          {anchor.subtitleExcerpt && (
+            <p className="text-[11px] text-[#888888] line-clamp-2 leading-[1.45]">
+              「{anchor.subtitleExcerpt}」
+            </p>
+          )}
+        </div>
+      ) : isAudioRegionAnchor ? (
+        <div className="rounded-[5px] bg-[#161616] border border-[#2a2a2a] px-2 py-1.5 flex flex-col gap-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Badge
+              variant="code"
+              size="xs"
+              icon={<AudioLines className="w-2.5 h-2.5 text-[#888888]" />}
+            >
+              {formatVideoTimeMs(anchor.startMs)}–{formatVideoTimeMs(anchor.endMs)}
+            </Badge>
+            <Badge variant="code" size="xs" className="text-[#6cc794]">
+              {formatAudioDurationDelta(anchor.endMs - anchor.startMs)}
+            </Badge>
+            <span className="text-[10px] text-[#888888]">波形区间</span>
+          </div>
+          {anchor.subtitleExcerpt && (
+            <p className="text-[11px] text-[#888888] line-clamp-2 leading-[1.45]">
+              「{anchor.subtitleExcerpt}」
+            </p>
+          )}
+        </div>
+      ) : isTranscriptAnchor ? (
         <div className="rounded-[5px] bg-[#161616] border border-[#2a2a2a] px-2 py-1.5 flex flex-col gap-1">
           <div className="flex items-center gap-1.5 flex-wrap">
             <Badge
@@ -160,7 +204,9 @@ export function RemarkDetailCard({
             >
               {formatVideoTimeMs(anchor.startMs)}–{formatVideoTimeMs(anchor.endMs)}
             </Badge>
-            <span className="text-[10px] text-[#888888]">文稿批注</span>
+            <span className="text-[10px] text-[#888888]">
+              {anchor.kind === 'audio-transcript' ? '音频文稿' : '文稿批注'}
+            </span>
           </div>
           {anchor.editedText && anchor.editedText !== anchor.originalText ? (
             <div className="text-[11px] leading-[1.45] space-y-0.5">

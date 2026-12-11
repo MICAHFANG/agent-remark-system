@@ -1,5 +1,7 @@
 import type {
   AttachmentKind,
+  AudioPointAnchor,
+  AudioRegionAnchor,
   HealthResponse,
   ImagePointAnchor,
   ImageRegionAnchor,
@@ -29,17 +31,20 @@ export type SidebarScope = 'current' | 'all';
 export type StageSelection =
   | { kind: 'web' }
   | { kind: 'image'; targetId: string }
-  | { kind: 'video'; targetId: string };
+  | { kind: 'video'; targetId: string }
+  | { kind: 'audio'; targetId: string };
 
 export interface FocusRequest {
   remarkId: string;
   nonce: number;
   timeMs?: number;
+  endMs?: number;
   segmentId?: string;
 }
 
 export type CanvasDraftAnchor = ImagePointAnchor | ImageRegionAnchor;
 export type VideoDraftAnchor = VideoPointAnchor | VideoRegionAnchor;
+export type AudioDraftAnchor = AudioPointAnchor | AudioRegionAnchor;
 
 export interface DraftImageAttachment {
   id: string;

@@ -2,6 +2,7 @@ import {
   ApiErrorResponseSchema,
   type ApproveAllSegmentsRequest,
   type AttachmentResponse,
+  type AudioDataResponse,
   type CreateRemarkRequest,
   type CreateVideoMarkerRequest,
   type ExportPayload,
@@ -14,6 +15,7 @@ import {
   type TargetResponse,
   type UpdateRemarkRequest,
   type UpdateVideoSegmentRequest,
+  type UpsertAudioTargetRequest,
   type UpsertVideoTargetRequest,
   type VideoDataResponse,
   type VideoMarkerRecord,
@@ -219,6 +221,28 @@ export function upsertVideoTarget(
 ): Promise<{ target: TargetRecord; videoData: VideoDataResponse }> {
   return requestJson<{ target: TargetRecord; videoData: VideoDataResponse }>(
     '/api/targets/video',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function getAudioStreamUrl(targetId: string): string {
+  return `/api/targets/${encodeURIComponent(targetId)}/audio`;
+}
+
+export function getAudioData(targetId: string): Promise<AudioDataResponse> {
+  return requestJson<AudioDataResponse>(
+    `/api/targets/${encodeURIComponent(targetId)}/audio-data`,
+  );
+}
+
+export function upsertAudioTarget(
+  payload: UpsertAudioTargetRequest,
+): Promise<{ target: TargetRecord; audioData: AudioDataResponse }> {
+  return requestJson<{ target: TargetRecord; audioData: AudioDataResponse }>(
+    '/api/targets/audio',
     {
       method: 'POST',
       body: JSON.stringify(payload),

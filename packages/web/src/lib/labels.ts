@@ -1,5 +1,6 @@
 import type {
   Anchor,
+  AudioTargetMeta,
   RemarkCategory,
   RemarkSeverity,
   RemarkStatus,
@@ -192,12 +193,87 @@ export function getVideoAnchorSegmentId(anchor: Anchor): string | undefined {
   switch (anchor.kind) {
     case 'video-point':
     case 'video-region':
+    case 'audio-point':
+    case 'audio-region':
       return anchor.segmentId;
     case 'video-transcript':
+    case 'audio-transcript':
       return anchor.segmentId;
     default:
       return undefined;
   }
+}
+
+export function getAudioAnchorTimeMs(anchor: Anchor): number | null {
+  switch (anchor.kind) {
+    case 'audio-point':
+      return anchor.timeMs;
+    case 'audio-region':
+    case 'audio-transcript':
+      return anchor.startMs;
+    default:
+      return null;
+  }
+}
+
+export function getAudioAnchorRange(
+  anchor: Anchor,
+): { startMs: number; endMs: number } | null {
+  switch (anchor.kind) {
+    case 'audio-region':
+    case 'audio-transcript':
+      return { startMs: anchor.startMs, endMs: anchor.endMs };
+    default:
+      return null;
+  }
+}
+
+export function getAudioAnchorSegmentId(anchor: Anchor): string | undefined {
+  switch (anchor.kind) {
+    case 'audio-point':
+    case 'audio-region':
+    case 'audio-transcript':
+      return anchor.segmentId;
+    default:
+      return undefined;
+  }
+}
+
+export function formatAudioDurationDelta(ms: number): string {
+  const safeMs = Number.isFinite(ms) && ms > 0 ? ms : 0;
+  if (safeMs < 1000) {
+    return `${Math.round(safeMs)}ms`;
+  }
+  const totalSec = safeMs / 1000;
+  if (totalSec < 60) {
+    return `${totalSec.toFixed(1)}s`;
+  }
+  const minutes = Math.floor(totalSec / 60);
+  const seconds = (totalSec % 60).toFixed(1);
+  return `${minutes}m${seconds}s`;
+}
+
+export function formatAudioTechMeta(
+  meta: AudioTargetMeta | null | undefined,
+): string | null {
+  if (!meta) return null;
+  const parts: string[] = [];
+  if (meta.sampleRate != null && Number.isFinite(meta.sampleRate) && meta.sampleRate > 0) {
+    if (meta.sampleRate >= 1000) {
+      const khz = Number((meta.sampleRate / 1000).toFixed(1));
+      parts.push(`${khz} kHz`);
+    } else {
+      parts.push(`${Math.round(meta.sampleRate)} Hz`);
+    }
+  }
+  if (meta.channels != null && Number.isFinite(meta.channels) && meta.channels > 0) {
+    parts.push(`${meta.channels}ch`);
+  }
+  if (meta.bitrate != null && Number.isFinite(meta.bitrate) && meta.bitrate > 0) {
+    const kbps = meta.bitrate >= 1000 ? Math.round(meta.bitrate / 1000) : Math.round(meta.bitrate);
+    parts.push(`${kbps} kbps`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
 }
 
 export function formatAnchorSummary(anchor: Anchor): string {
@@ -228,6 +304,12 @@ export function formatAnchorSummary(anchor: Anchor): string {
     }
     case 'video-transcript':
       return `文稿 ${formatVideoTimeMs(anchor.startMs)}–${formatVideoTimeMs(anchor.endMs)}${anchor.editedText ? ' · 含改字' : ''}`;
+    case 'audio-point':
+      return `波形打点 ${formatVideoTimeMs(anchor.timeMs)}`;
+    case 'audio-region':
+      return `波形区间 ${formatVideoTimeMs(anchor.startMs)}–${formatVideoTimeMs(anchor.endMs)} (${formatAudioDurationDelta(anchor.endMs - anchor.startMs)})`;
+    case 'audio-transcript':
+      return `音频文稿 ${formatVideoTimeMs(anchor.startMs)}–${formatVideoTimeMs(anchor.endMs)}${anchor.editedText ? ' · 含改字' : ''}`;
     default: {
       const _exhaustive: never = anchor;
       return _exhaustive;

@@ -23,7 +23,7 @@ export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
 // Core Enum Schemas
 // ---------------------------------------------------------------------------
 
-export const TargetKindSchema = z.enum(['web', 'image', 'video']);
+export const TargetKindSchema = z.enum(['web', 'image', 'video', 'audio']);
 export type TargetKind = z.infer<typeof TargetKindSchema>;
 
 export const RemarkStatusSchema = z.enum([
@@ -227,7 +227,42 @@ export const VideoTranscriptAnchorSchema = z.object({
 });
 export type VideoTranscriptAnchor = z.infer<typeof VideoTranscriptAnchorSchema>;
 
-export const AnchorSchema = z.discriminatedUnion('kind', [
+export const AudioPointAnchorSchema = z.object({
+  kind: z.literal('audio-point'),
+  timeMs: z.number().finite().min(0),
+  segmentId: z.string().min(1).optional(),
+  subtitleExcerpt: z.string().optional(),
+});
+export type AudioPointAnchor = z.infer<typeof AudioPointAnchorSchema>;
+
+const AudioRegionAnchorBaseSchema = z.object({
+  kind: z.literal('audio-region'),
+  startMs: z.number().finite().min(0),
+  endMs: z.number().finite().min(0),
+  segmentId: z.string().min(1).optional(),
+  subtitleExcerpt: z.string().optional(),
+});
+export const AudioRegionAnchorSchema = AudioRegionAnchorBaseSchema.refine(
+  (a) => a.endMs >= a.startMs,
+  {
+    message: 'endMs must be greater than or equal to startMs',
+    path: ['endMs'],
+  },
+);
+export type AudioRegionAnchor = z.infer<typeof AudioRegionAnchorSchema>;
+
+export const AudioTranscriptAnchorSchema = z.object({
+  kind: z.literal('audio-transcript'),
+  segmentId: z.string().min(1),
+  startMs: z.number().finite().min(0),
+  endMs: z.number().finite().min(0),
+  originalText: z.string(),
+  editedText: z.string().optional(),
+  selectedText: z.string().optional(),
+});
+export type AudioTranscriptAnchor = z.infer<typeof AudioTranscriptAnchorSchema>;
+
+const AnchorBaseSchema = z.discriminatedUnion('kind', [
   WebElementAnchorSchema,
   WebRegionAnchorSchema,
   WebPageAnchorSchema,
@@ -237,7 +272,19 @@ export const AnchorSchema = z.discriminatedUnion('kind', [
   VideoPointAnchorSchema,
   VideoRegionAnchorSchema,
   VideoTranscriptAnchorSchema,
+  AudioPointAnchorSchema,
+  AudioRegionAnchorBaseSchema,
+  AudioTranscriptAnchorSchema,
 ]);
+export const AnchorSchema = AnchorBaseSchema.superRefine((anchor, ctx) => {
+  if (anchor.kind === 'audio-region' && anchor.endMs < anchor.startMs) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'endMs must be greater than or equal to startMs',
+      path: ['endMs'],
+    });
+  }
+});
 export type Anchor = z.infer<typeof AnchorSchema>;
 export type AnchorKind = Anchor['kind'];
 
@@ -251,6 +298,9 @@ const ANCHOR_KIND_TO_TYPE: Record<AnchorKind, AnchorType> = {
   'video-point': 'point',
   'video-region': 'region',
   'video-transcript': 'transcript',
+  'audio-point': 'point',
+  'audio-region': 'region',
+  'audio-transcript': 'transcript',
 };
 
 export function deriveAnchorType(anchor: Anchor): AnchorType {
@@ -293,10 +343,25 @@ export const VideoTargetMetaSchema = z.object({
 });
 export type VideoTargetMeta = z.infer<typeof VideoTargetMetaSchema>;
 
+export const AudioTargetMetaSchema = z.object({
+  kind: z.literal('audio'),
+  originalPath: z.string().min(1).optional(),
+  absPath: z.string().min(1),
+  mimeType: z.string().min(1).optional(),
+  durationMs: z.number().finite().nonnegative().nullable().optional(),
+  sampleRate: z.number().int().positive().nullable().optional(),
+  channels: z.number().int().positive().nullable().optional(),
+  bitrate: z.number().finite().positive().nullable().optional(),
+  sizeBytes: z.number().int().nonnegative().optional(),
+  sourceManifestPath: z.string().min(1).optional(),
+});
+export type AudioTargetMeta = z.infer<typeof AudioTargetMetaSchema>;
+
 export const TargetMetaSchema = z.discriminatedUnion('kind', [
   WebTargetMetaSchema,
   ImageTargetMetaSchema,
   VideoTargetMetaSchema,
+  AudioTargetMetaSchema,
 ]);
 export type TargetMeta = z.infer<typeof TargetMetaSchema>;
 
@@ -583,6 +648,49 @@ export const VideoImportManifestSchema = z.object({
 });
 export type VideoImportManifest = z.infer<typeof VideoImportManifestSchema>;
 
+// ---------------------------------------------------------------------------
+// Audio Annotation Entities & DTOs
+// ---------------------------------------------------------------------------
+
+export const AudioDataResponseSchema = z.object({
+  target: TargetRecordSchema,
+  segments: z.array(VideoSegmentRecordSchema),
+  markers: z.array(VideoMarkerRecordSchema),
+  stats: VideoSegmentStatsSchema,
+});
+export type AudioDataResponse = z.infer<typeof AudioDataResponseSchema>;
+
+export const UpsertAudioTargetRequestSchema = z.object({
+  title: z.string().trim().min(1),
+  ref: z.string().trim().min(1),
+  meta: AudioTargetMetaSchema,
+  segments: z.array(VideoSegmentInputSchema).optional(),
+  markers: z.array(VideoMarkerInputSchema).optional(),
+});
+export type UpsertAudioTargetRequest = z.infer<
+  typeof UpsertAudioTargetRequestSchema
+>;
+
+export const AudioImportManifestItemSchema = z.object({
+  path: z.string().trim().min(1),
+  title: z.string().trim().min(1).optional(),
+  durationMs: z.number().finite().nonnegative().optional(),
+  sampleRate: z.number().int().positive().optional(),
+  channels: z.number().int().positive().optional(),
+  bitrate: z.number().finite().positive().optional(),
+  segments: z.array(VideoSegmentInputSchema).optional(),
+  markers: z.array(VideoMarkerInputSchema).optional(),
+});
+export type AudioImportManifestItem = z.infer<
+  typeof AudioImportManifestItemSchema
+>;
+
+export const AudioImportManifestSchema = z.object({
+  version: z.number().int().positive().optional(),
+  audios: z.array(AudioImportManifestItemSchema),
+});
+export type AudioImportManifest = z.infer<typeof AudioImportManifestSchema>;
+
 export const UpdateVideoSegmentRequestSchema = z.object({
   editedText: z.string().nullable().optional(),
   approved: z.boolean().optional(),
@@ -614,9 +722,11 @@ export type CreateVideoMarkerRequest = z.infer<
 
 export const VideoTranscriptDiffItemSchema = z.object({
   targetId: z.string().min(1),
+  targetKind: z.enum(['video', 'audio']).optional(),
   targetTitle: z.string().min(1),
   targetRef: z.string().min(1),
   videoAbsPath: z.string().min(1).optional(),
+  audioAbsPath: z.string().min(1).optional(),
   segmentId: z.string().min(1),
   seqNo: z.number().int().positive(),
   startMs: z.number().finite().nonnegative(),

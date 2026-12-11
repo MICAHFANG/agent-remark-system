@@ -24,6 +24,7 @@ import {
   UpdateTargetRequestSchema,
   UpdateVideoSegmentRequestSchema,
   UpdateWorkspaceConfigRequestSchema,
+  UpsertAudioTargetRequestSchema,
   UpsertVideoTargetRequestSchema,
   buildExportPayload,
   deleteAttachmentFile,
@@ -56,9 +57,10 @@ import {
   type ParsedImageUpload,
 } from './uploads.js';
 import {
-  buildVideoStreamResponse,
-  resolveRegisteredTargetVideoFile,
-} from './video.js';
+  buildMediaStreamResponse,
+  resolveRegisteredTargetAudioFile,
+} from './media.js';
+import { resolveRegisteredTargetVideoFile } from './video.js';
 
 export interface CreateArsAppOptions {
   repo: ArsRepository;
@@ -218,10 +220,19 @@ function resolveRemarkByParam(
   return null;
 }
 
-function requireVideoTarget(repo: ArsRepository, targetId: string): TargetRecord {
+function requireMediaTarget(
+  repo: ArsRepository,
+  targetId: string,
+  allowedKinds: readonly ('video' | 'audio')[],
+  label: string,
+): TargetRecord {
   const target = repo.getTargetById(targetId);
-  if (!target || target.kind !== 'video') {
-    throw new ArsNotFoundError(`Video target "${targetId}" not found.`);
+  if (
+    !target ||
+    (target.kind !== 'video' && target.kind !== 'audio') ||
+    !allowedKinds.includes(target.kind)
+  ) {
+    throw new ArsNotFoundError(`${label} target "${targetId}" not found.`);
   }
   return target;
 }
@@ -518,6 +529,13 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
     return c.json({ target: videoData.target, videoData }, 201);
   });
 
+  app.post('/api/targets/audio', async (c) => {
+    const body = await readJsonBody(c, UpsertAudioTargetRequestSchema);
+    const upserted = repo.upsertAudioTarget(body);
+    const audioData = repo.getAudioData(upserted.target.id) ?? upserted;
+    return c.json({ target: audioData.target, audioData }, 201);
+  });
+
   app.patch('/api/targets/:id', async (c) => {
     const id = c.req.param('id');
     const body = await readJsonBody(c, UpdateTargetRequestSchema);
@@ -570,7 +588,7 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
     const id = c.req.param('id');
     const target = repo.getTargetById(id);
     const videoFile = resolveRegisteredTargetVideoFile(target, id);
-    return buildVideoStreamResponse(videoFile, {
+    return buildMediaStreamResponse(videoFile, {
       rangeHeader: c.req.header('range'),
       headOnly: c.req.method.toUpperCase() === 'HEAD',
     });
@@ -578,7 +596,7 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
 
   app.get('/api/targets/:id/video-data', (c) => {
     const id = c.req.param('id');
-    requireVideoTarget(repo, id);
+    requireMediaTarget(repo, id, ['video'], 'Video');
     const videoData = repo.getVideoData(id);
     if (!videoData) {
       throw new ArsNotFoundError(`Video target "${id}" not found.`);
@@ -586,10 +604,30 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
     return c.json(videoData);
   });
 
+  app.on(['GET', 'HEAD'], '/api/targets/:id/audio', (c) => {
+    const id = c.req.param('id');
+    const target = repo.getTargetById(id);
+    const audioFile = resolveRegisteredTargetAudioFile(target, id);
+    return buildMediaStreamResponse(audioFile, {
+      rangeHeader: c.req.header('range'),
+      headOnly: c.req.method.toUpperCase() === 'HEAD',
+    });
+  });
+
+  app.get('/api/targets/:id/audio-data', (c) => {
+    const id = c.req.param('id');
+    requireMediaTarget(repo, id, ['audio'], 'Audio');
+    const audioData = repo.getAudioData(id);
+    if (!audioData) {
+      throw new ArsNotFoundError(`Audio target "${id}" not found.`);
+    }
+    return c.json(audioData);
+  });
+
   app.post('/api/targets/:id/segments/approve-all', async (c) => {
     const id = c.req.param('id');
     const body = await readJsonBody(c, ApproveAllSegmentsRequestSchema);
-    requireVideoTarget(repo, id);
+    requireMediaTarget(repo, id, ['video', 'audio'], 'Media');
     const result = repo.approveAllVideoSegments(id, body.approved);
     return c.json(result);
   });
@@ -598,24 +636,25 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
     const id = c.req.param('id');
     const segmentId = c.req.param('segmentId');
     const body = await readJsonBody(c, UpdateVideoSegmentRequestSchema);
-    requireVideoTarget(repo, id);
+    const target = requireMediaTarget(repo, id, ['video', 'audio'], 'Media');
     const segment = repo.updateVideoSegment(id, segmentId, body);
     if (!segment) {
       throw new ArsNotFoundError(
-        `Video segment "${segmentId}" not found for target "${id}".`,
+        `Segment "${segmentId}" not found for target "${id}".`,
       );
     }
-    const videoData = repo.getVideoData(id);
-    if (!videoData) {
-      throw new ArsNotFoundError(`Video target "${id}" not found.`);
+    const mediaData =
+      target.kind === 'audio' ? repo.getAudioData(id) : repo.getVideoData(id);
+    if (!mediaData) {
+      throw new ArsNotFoundError(`Media target "${id}" not found.`);
     }
-    return c.json({ segment, stats: videoData.stats });
+    return c.json({ segment, stats: mediaData.stats });
   });
 
   app.post('/api/targets/:id/markers', async (c) => {
     const id = c.req.param('id');
     const body = await readJsonBody(c, CreateVideoMarkerRequestSchema);
-    requireVideoTarget(repo, id);
+    requireMediaTarget(repo, id, ['video', 'audio'], 'Media');
     const marker = repo.createVideoMarker(id, body);
     return c.json({ marker }, 201);
   });
@@ -623,11 +662,11 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
   app.delete('/api/targets/:id/markers/:markerId', (c) => {
     const id = c.req.param('id');
     const markerId = c.req.param('markerId');
-    requireVideoTarget(repo, id);
+    requireMediaTarget(repo, id, ['video', 'audio'], 'Media');
     const deleted = repo.deleteVideoMarker(id, markerId);
     if (!deleted) {
       throw new ArsNotFoundError(
-        `Video marker "${markerId}" not found for target "${id}".`,
+        `Marker "${markerId}" not found for target "${id}".`,
       );
     }
     return c.json({ deleted: true });

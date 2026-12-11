@@ -134,6 +134,45 @@ const ANCHOR_FORMATTERS: {
     }
     return lines;
   },
+  'audio-point': (a) => {
+    const lines = [
+      `- **Anchor Kind**: \`audio-point\``,
+      `- **Timestamp**: \`${formatTimeMs(a.timeMs)}\``,
+    ];
+    if (a.segmentId) lines.push(`- **Segment ID**: \`${a.segmentId}\``);
+    if (a.subtitleExcerpt) {
+      lines.push(`- **Subtitle Excerpt**: "${a.subtitleExcerpt}"`);
+    }
+    return lines;
+  },
+  'audio-region': (a) => {
+    const durationMs = Math.max(0, Math.round(a.endMs - a.startMs));
+    const durationSec = round2(durationMs / 1000);
+    const lines = [
+      `- **Anchor Kind**: \`audio-region\``,
+      `- **Time Range**: \`${formatTimeMs(a.startMs)}\` – \`${formatTimeMs(a.endMs)}\` (${durationSec}s)`,
+    ];
+    if (a.segmentId) lines.push(`- **Segment ID**: \`${a.segmentId}\``);
+    if (a.subtitleExcerpt) {
+      lines.push(`- **Subtitle Excerpt**: "${a.subtitleExcerpt}"`);
+    }
+    return lines;
+  },
+  'audio-transcript': (a) => {
+    const lines = [
+      `- **Anchor Kind**: \`audio-transcript\``,
+      `- **Segment ID**: \`${a.segmentId}\``,
+      `- **Time Range**: \`${formatTimeMs(a.startMs)}\` – \`${formatTimeMs(a.endMs)}\``,
+      `- **Original Transcript**: "${a.originalText}"`,
+    ];
+    if (a.editedText !== undefined && a.editedText !== a.originalText) {
+      lines.push(`- **Edited Transcript**: "${a.editedText}"`);
+    }
+    if (a.selectedText) {
+      lines.push(`- **Selected Text**: "${a.selectedText}"`);
+    }
+    return lines;
+  },
 };
 
 function formatAnchorLines(anchor: Anchor): string[] {
@@ -156,6 +195,12 @@ function formatAnchorLines(anchor: Anchor): string[] {
       return ANCHOR_FORMATTERS['video-region'](anchor);
     case 'video-transcript':
       return ANCHOR_FORMATTERS['video-transcript'](anchor);
+    case 'audio-point':
+      return ANCHOR_FORMATTERS['audio-point'](anchor);
+    case 'audio-region':
+      return ANCHOR_FORMATTERS['audio-region'](anchor);
+    case 'audio-transcript':
+      return ANCHOR_FORMATTERS['audio-transcript'](anchor);
   }
 }
 
@@ -212,7 +257,9 @@ function formatTranscriptDiffsMarkdown(
     );
     lines.push('');
     lines.push(`- **Target**: \`${diff.targetRef}\``);
-    if (diff.videoAbsPath) {
+    if (diff.audioAbsPath) {
+      lines.push(`- **Audio File**: \`${diff.audioAbsPath}\``);
+    } else if (diff.videoAbsPath) {
       lines.push(`- **Video File**: \`${diff.videoAbsPath}\``);
     }
     lines.push(`- **Segment ID**: \`${diff.segmentId}\``);
@@ -275,6 +322,11 @@ export function formatRemarksMarkdown(
         remark.target.meta.absPath
       ) {
         lines.push(`- **Target Video File**: \`${remark.target.meta.absPath}\``);
+      } else if (
+        remark.target.meta?.kind === 'audio' &&
+        remark.target.meta.absPath
+      ) {
+        lines.push(`- **Target Audio File**: \`${remark.target.meta.absPath}\``);
       }
     }
     lines.push(`- **Route / Ref**: \`${remark.routeOrRef}\``);
