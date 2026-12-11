@@ -8,18 +8,18 @@
 
 **English** | [简体中文](./README.zh-CN.md)
 
-**ARS (AgentRemarkSystem)** is a local-first, zero-intrusion visual and video review annotation system designed for human-in-the-loop AI coding workflows.
+**ARS (AgentRemarkSystem)** is a local-first, zero-intrusion visual, video, and audio review annotation system designed for human-in-the-loop AI coding workflows.
 
-Instead of describing UI tweaks, layout bugs, design discrepancies, or video/subtitle issues in vague chat prompts, reviewers pin structured remarks directly onto **live Web pages**, **design images/mockups**, and **local videos** in a dark drafting workbench. All feedback is persisted in a per-project SQLite database (`.ars/ars.db`) and pulled by your AI Coding Agent in a single `ars pull` command — complete with CSS selectors, coordinates, reference screenshots, auto-captured video frame snapshots, and inline transcript diffs — then closed out via `ars resolve --note`.
+Instead of describing UI tweaks, layout bugs, design discrepancies, or video/audio/transcript issues in vague chat prompts, reviewers pin structured remarks directly onto **live Web pages**, **design images/mockups**, **local videos**, and **standalone audio files** in a dark drafting workbench. All feedback is persisted in a per-project SQLite database (`.ars/ars.db`) and pulled by your AI Coding Agent in a single `ars pull` command — complete with CSS selectors, coordinates, waveform timestamps/ranges, reference screenshots, auto-captured video frame snapshots, and inline transcript diffs — then closed out via `ars resolve --note`.
 
 ---
 
 ## Why ARS?
 
 - **Zero-intrusion Web review**: A standalone local reverse proxy (`:4322 -> targetUrl`) injects a Shadow DOM-isolated annotation overlay into any local dev server (Next.js, Vite, Astro, etc.) while preserving WebSocket/HMR. No SDK install or app code changes required (with a 1-line `<script>` embed fallback).
-- **Unified multi-target review**: Annotate **Web pages**, **static design images**, and **local videos** in one workbench with the same remark status machine and Agent CLI loop.
+- **Unified multi-target review**: Annotate **Web pages**, **static design images**, **local videos**, and **standalone audio files** in one workbench with the same remark status machine and Agent CLI loop.
 - **Built for AI Coding Agents**: `ars pull --status open --format md` outputs deterministic, machine-friendly Markdown or JSON with exact anchors and local attachment `abs_path`s so agents can inspect visuals via `read_file`, apply fixes, and write back resolution notes (`agent_reply`) that surface directly in the workbench for human acceptance or reopen.
-- **Per-project isolation & zero media duplication**: Every workspace keeps its own `.ars/ars.db` (SQLite WAL) and `.ars/attachments/`, auto-ignored via `.gitignore`. Large local videos are indexed by path and streamed via HTTP `206 Partial Content` without copying.
+- **Per-project isolation & zero media duplication**: Every workspace keeps its own `.ars/ars.db` (SQLite WAL) and `.ars/attachments/`, auto-ignored via `.gitignore`. Large local video and audio files are indexed by path and streamed via HTTP `206 Partial Content` without copying.
 - **Local-only security by default**: Strict `Host` (DNS rebinding), `Origin` (CSRF), `Content-Type`, body size (`35 MiB`), and `realpathSync` path-containment guards protect every local API endpoint.
 
 ---
@@ -28,8 +28,8 @@ Instead of describing UI tweaks, layout bugs, design discrepancies, or video/sub
 
 ```mermaid
 flowchart LR
-  H["Human Reviewer"] -->|"Pin / Marquee / Edit Transcript"| WB["ARS Workbench (:4321)<br/>+ Reverse Proxy (:4322)<br/>+ Shadow DOM Overlay"]
-  WB <-->|"REST API + HTTP 206 Video"| SRV["@ars/server (Hono)"]
+  H["Human Reviewer"] -->|"Pin / Marquee / Waveform / Edit Transcript"| WB["ARS Workbench (:4321)<br/>+ Reverse Proxy (:4322)<br/>+ Shadow DOM Overlay"]
+  WB <-->|"REST API + HTTP 206 Media"| SRV["@ars/server (Hono)"]
   SRV <-->|"SQLite WAL + Attachments"| DB[(".ars/ars.db<br/>.ars/attachments/")]
   DB <-->|"ars pull / ars resolve"| CLI["@ars/cli (ars) + SKILL.md"]
   CLI <-->|"Read Snapshots & Apply Fixes"| AG["AI Coding Agent"]
@@ -56,7 +56,12 @@ flowchart LR
 - **Dual-track timeline**: Separate tracks for AI highlight markers (`quote`, `question`, `highlight`, `chapter`, `issue`, `other` — with 1-click convert to remark) and human review remarks.
 - **Synced transcript editor**: Auto-scrolling subtitle track with click-to-seek, inline editing with original vs. edited diff display, per-segment approval & progress counter, and automatic `## Transcript Edits` diff export in `ars pull`.
 
-### 4. Fast Keyboard-First Annotation UX
+### 4. Standalone Audio & Waveform Review
+- **Zero-copy local indexing**: Register single or multiple audio files via `ars add-audio` or batch `ars import-audios <manifest.json>` (supports `.mp3`, `.wav`, `.m4a`, `.aac`, `.ogg`, `.flac`, `.opus`, `.webm` plus `.srt`/`.vtt`/`.json` transcripts; auto-probes `durationMs`, `sampleRate`, `channels`, and `bitrate` via `ffprobe` when installed).
+- **High-DPI waveform canvas & region looping**: Real Web Audio API waveform decoding (with graceful fallback), point pins (`audio-point`), drag-to-select time ranges (`audio-region`) with one-click region loop playback, transport controls (`Space`, `-5s`/`+5s`, `0.75x–2x` speed, volume/mute), and separate tracks for AI highlight pins and user remarks.
+- **Synced transcript editor & diff export**: Reuses the synchronized inline-editable transcript panel with approval tracking; unapproved transcript edits are exported under `## Transcript Edits` in `ars pull` even when all remarks are resolved.
+
+### 5. Fast Keyboard-First Annotation UX
 - `C` — Element / Point pin mode
 - `R` — Region marquee mode
 - `H` — Toggle pin visibility
@@ -199,6 +204,59 @@ ars serve
 
 ---
 
+## Audio Review Workflow
+
+### Register a Single Audio File with Transcript
+
+```bash
+ars add-audio path/to/episode-01.mp3 \
+  --title "Episode 1: Intro" \
+  --subtitles path/to/episode-01.srt
+```
+
+### Batch Import Multiple Audio Files with AI Highlight Markers
+
+```json
+{
+  "version": 1,
+  "audios": [
+    {
+      "path": "output/episode-01.mp3",
+      "title": "Episode 1: Opening",
+      "durationMs": 184250,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": 192000,
+      "segments": [
+        {
+          "seqNo": 1,
+          "startMs": 1200,
+          "endMs": 4800,
+          "speaker": "Host",
+          "originalText": "Welcome to episode one."
+        }
+      ],
+      "markers": [
+        {
+          "kind": "quote",
+          "label": "Key Insight",
+          "summary": "Strong opening hook for clips",
+          "timeMs": 2450,
+          "createdBy": "agent"
+        }
+      ]
+    }
+  ]
+}
+```
+
+```bash
+ars import-audios path/to/audio-manifest.json
+ars serve
+```
+
+---
+
 ## CLI Reference
 
 All commands automatically walk up parent directories from `cwd` to locate the nearest `.ars/ars.db`.
@@ -210,8 +268,10 @@ All commands automatically walk up parent directories from `cwd` to locate the n
 | `ars add-image <paths...> [--title <title>]` | Register local design/reference image(s) (`png`, `jpg`, `webp`, `gif`, `svg`) |
 | `ars add-video <paths...> [--title <t>] [--data <json>] [--subtitles <srt\|vtt\|json>] [--fps <n>]` | Register local video(s) with optional metadata, subtitles, and markers |
 | `ars import-videos <manifest.json>` | Atomically batch-import videos, segments, and AI markers from a JSON manifest |
+| `ars add-audio <paths...> [--title <t>] [--data <json>] [--subtitles <srt\|vtt\|json>]` | Register local audio file(s) with optional metadata, transcripts, and AI markers |
+| `ars import-audios <manifest.json>` | Atomically batch-import audio files, segments, and AI markers from a JSON manifest |
 | `ars list [--status open\|in_progress\|resolved\|dismissed\|all] [--target <id>] [--json]` | Display a compact overview table (or JSON) of remarks |
-| `ars pull [--status open] [--format md\|json] [--ids 1,2] [--target <id>]` | Export structured remarks, anchors, attachment paths, and unapproved `Transcript Edits` |
+| `ars pull [--status open] [--format md\|json] [--ids 1,2] [--target <id>]` | Export structured remarks, anchors, attachment paths, and unapproved video/audio `Transcript Edits` |
 | `ars resolve <seq_no...> --note "<summary>"` | Mark remark(s) `resolved` and store `agent_reply` |
 | `ars status <seq_no> <open\|in_progress\|resolved\|dismissed> [--note "<text>"]` | Update a remark's status |
 | `ars guide` | Print a concise, agent-friendly CLI & schema quick reference |
@@ -233,7 +293,7 @@ Because ARS runs a local HTTP server with access to project remarks and media fi
 - **CSRF protection**: Non-safe methods (`POST`/`PUT`/`PATCH`/`DELETE`) carrying a non-local `Origin` are rejected with `403`.
 - **Strict Content-Type**: Write requests must declare `application/json` or `multipart/form-data` (otherwise `415`).
 - **Payload cap**: Request bodies are capped at `35 MiB` (`413`).
-- **Path containment**: Attachments, target images, and HTTP `206` video streams resolve exclusively via `fs.realpathSync` against SQLite-registered targets and `.ars/attachments/` — query-parameter paths are never trusted.
+- **Path containment**: Attachments, target images, and HTTP `206` video/audio streams resolve exclusively via `fs.realpathSync` against SQLite-registered targets and `.ars/attachments/` — query-parameter paths are never trusted.
 
 ---
 
@@ -243,10 +303,10 @@ Because ARS runs a local HTTP server with access to project remarks and media fi
 agent-remark-system/
 ├── packages/
 │   ├── core/        # @ars/core — Zod contracts (@ars/core/types), Drizzle SQLite WAL DB, repository, subtitle parser, exporter
-│   ├── cli/         # @ars/cli — `ars` CLI commands and ffprobe video manifest importer
-│   ├── server/      # @ars/server — Hono REST API, static workbench host, reverse proxy, HTTP 206 video streamer
+│   ├── cli/         # @ars/cli — `ars` CLI commands and ffprobe video/audio manifest importers
+│   ├── server/      # @ars/server — Hono REST API, static workbench host, reverse proxy, HTTP 206 video/audio streamer
 │   ├── overlay/     # @ars/overlay — Shadow DOM isolated annotation overlay (bundled IIFE: dist/overlay.global.js)
-│   └── web/         # @ars/web — Vite + React 19 + Tailwind CSS v4 visual review workbench
+│   └── web/         # @ars/web — Vite + React 19 + Tailwind CSS v4 visual, video & audio review workbench
 ├── skills/
 │   └── ars/SKILL.md # Built-in Agent Skill definition
 ├── LICENSE
