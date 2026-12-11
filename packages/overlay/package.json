@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "./dist/overlay.js",
+  "main": "./dist/overlay.global.js",
   "exports": {
-    ".": "./dist/overlay.js"
+    ".": "./dist/overlay.global.js"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --format=iife --target=es2022 --outfile=dist/overlay.js",
+    "build": "esbuild src/index.ts --bundle --format=iife --target=es2022 --minify --outfile=dist/overlay.global.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },

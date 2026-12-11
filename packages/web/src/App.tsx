@@ -1,0 +1,643 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
+import type {
+  HealthResponse,
+  RemarkStatus,
+  RemarkStatusCounts,
+  RemarkStatusFilter,
+  RemarkWithRelations,
+  TargetRecord,
+} from '@ars/core/types';
+import { EmbedScriptModal } from './components/EmbedScriptModal';
+import { ImageCanvasStage } from './components/ImageCanvasStage';
+import { LightboxModal } from './components/LightboxModal';
+import { RemarksSidebar } from './components/RemarksSidebar';
+import { TopCommandBar } from './components/TopCommandBar';
+import { ToastStack } from './components/ui/Toast';
+import { UploadImageTargetModal } from './components/UploadImageTargetModal';
+import { WebStage } from './components/WebStage';
+import {
+  deleteRemark,
+  deleteTarget,
+  exportRemarksMarkdown,
+  getHealth,
+  listRemarks,
+  listTargets,
+  resolveProxyUrl,
+  updateConfig,
+  updateRemark,
+  uploadImageTarget,
+} from './lib/api';
+import type {
+  AnnotationMode,
+  AsyncResource,
+  LightboxImage,
+  OverlayMessage,
+  SidebarScope,
+  StageSelection,
+  ToastItem,
+  WorkbenchMessage,
+  WorkbenchRemarksState,
+} from './types/workbench';
+
+const EMPTY_COUNTS: RemarkStatusCounts = {
+  open: 0,
+  in_progress: 0,
+  resolved: 0,
+  dismissed: 0,
+  total: 0,
+};
+
+function isTypingElement(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable)
+  );
+}
+
+export function App() {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const pendingWebFocusRef = useRef<{
+    remarkId: string;
+    routeOrRef?: string;
+  } | null>(null);
+
+  const [bootState, setBootState] = useState<
+    AsyncResource<{ health: HealthResponse; targets: TargetRecord[] }>
+  >({ status: 'loading' });
+  const [remarksState, setRemarksState] = useState<WorkbenchRemarksState>({
+    status: 'loading',
+  });
+  const [counts, setCounts] = useState<RemarkStatusCounts>(EMPTY_COUNTS);
+
+  const [selection, setSelection] = useState<StageSelection>({ kind: 'web' });
+  const [annotationMode, setAnnotationMode] = useState<AnnotationMode>('off');
+  const [showPins, setShowPins] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<RemarkStatusFilter>('open');
+  const [scope, setScope] = useState<SidebarScope>('current');
+  const [selectedRemarkId, setSelectedRemarkId] = useState<string | null>(null);
+  const [imageFocusRequest, setImageFocusRequest] = useState<{
+    remarkId: string;
+    nonce: number;
+  } | null>(null);
+
+  const [currentRoute, setCurrentRoute] = useState('/');
+  const [overlayReady, setOverlayReady] = useState(false);
+  const [proxyReachable, setProxyReachable] = useState<
+    'unknown' | 'online' | 'offline'
+  >('unknown');
+  const [iframeReloadKey, setIframeReloadKey] = useState(0);
+
+  const [busyRemarkIds, setBusyRemarkIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(
+    null,
+  );
+  const [embedModalOpen, setEmbedModalOpen] = useState(false);
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
+
+  const pushToast = useCallback(
+    (variant: ToastItem['variant'], message: string) => {
+      const id = crypto.randomUUID();
+      setToasts((prev) => [...prev.slice(-3), { id, variant, message }]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((item) => item.id !== id));
+      }, 3600);
+    },
+    [],
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const postToOverlay = useCallback((message: WorkbenchMessage) => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(message, '*');
+  }, []);
+
+  const refreshRemarks = useCallback(async () => {
+    try {
+      const res = await listRemarks({ status: 'all' });
+      setRemarksState({ status: 'ready', data: res.remarks });
+      setCounts(res.counts);
+    } catch (err) {
+      setRemarksState({
+        status: 'error',
+        message: err instanceof Error ? err.message : '加载批注列表失败',
+      });
+    }
+  }, []);
+
+  const refreshWorkspace = useCallback(async () => {
+    setBootState((prev) =>
+      prev.status === 'ready' ? prev : { status: 'loading' },
+    );
+    try {
+      const [healthRes, targetsRes, remarksRes] = await Promise.all([
+        getHealth(),
+        listTargets(),
+        listRemarks({ status: 'all' }),
+      ]);
+      setBootState({
+        status: 'ready',
+        data: { health: healthRes, targets: targetsRes.targets },
+      });
+      setRemarksState({ status: 'ready', data: remarksRes.remarks });
+      setCounts(remarksRes.counts);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : '无法连接 ARS 本地服务';
+      setBootState({ status: 'error', message });
+      setRemarksState({ status: 'error', message });
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshWorkspace();
+  }, [refreshWorkspace]);
+
+  const health = bootState.status === 'ready' ? bootState.data.health : null;
+  const targets = useMemo(
+    () => (bootState.status === 'ready' ? bootState.data.targets : []),
+    [bootState],
+  );
+
+  const proxyUrl = useMemo(
+    () => (health ? resolveProxyUrl(health) : null),
+    [health],
+  );
+
+  const activeTargetId = useMemo(() => {
+    if (selection.kind === 'image') return selection.targetId;
+    return targets.find((t) => t.kind === 'web')?.id ?? null;
+  }, [selection, targets]);
+
+  const activeImageTarget = useMemo(() => {
+    if (selection.kind !== 'image') return null;
+    return targets.find((t) => t.id === selection.targetId) ?? null;
+  }, [selection, targets]);
+
+  const handleChangeMode = useCallback(
+    (nextMode: AnnotationMode) => {
+      setAnnotationMode(nextMode);
+      if (selection.kind === 'web') {
+        postToOverlay({
+          source: 'ars-workbench',
+          type: 'ars:set-mode',
+          payload: { mode: nextMode },
+        });
+      }
+    },
+    [postToOverlay, selection.kind],
+  );
+
+  const handleTogglePins = useCallback(() => {
+    setShowPins((prev) => {
+      const next = !prev;
+      if (selection.kind === 'web') {
+        postToOverlay({
+          source: 'ars-workbench',
+          type: 'ars:toggle-pins',
+          payload: { visible: next },
+        });
+      }
+      return next;
+    });
+  }, [postToOverlay, selection.kind]);
+
+  // Global keyboard shortcuts: C (element/point), R (region), H (toggle pins), Esc (browse)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTypingElement(event.target)) return;
+      if (embedModalOpen || uploadModalOpen || lightboxImage) return;
+
+      const key = event.key.toLowerCase();
+      if (key === 'c') {
+        event.preventDefault();
+        handleChangeMode(annotationMode === 'element' ? 'off' : 'element');
+      } else if (key === 'r') {
+        event.preventDefault();
+        handleChangeMode(annotationMode === 'region' ? 'off' : 'region');
+      } else if (key === 'h') {
+        event.preventDefault();
+        handleTogglePins();
+      } else if (key === 'escape' && annotationMode !== 'off') {
+        event.preventDefault();
+        handleChangeMode('off');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    annotationMode,
+    embedModalOpen,
+    handleChangeMode,
+    handleTogglePins,
+    lightboxImage,
+    uploadModalOpen,
+  ]);
+
+  // postMessage bridge listener from overlay.js
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as OverlayMessage | null | undefined;
+      if (!data || typeof data !== 'object' || data.source !== 'ars-overlay') {
+        return;
+      }
+
+      switch (data.type) {
+        case 'ars:ready': {
+          setOverlayReady(true);
+          setProxyReachable('online');
+          if (data.payload?.route) {
+            setCurrentRoute(data.payload.route);
+          }
+          postToOverlay({
+            source: 'ars-workbench',
+            type: 'ars:set-mode',
+            payload: { mode: annotationMode },
+          });
+          postToOverlay({
+            source: 'ars-workbench',
+            type: 'ars:toggle-pins',
+            payload: { visible: showPins },
+          });
+          if (pendingWebFocusRef.current) {
+            const pending = pendingWebFocusRef.current;
+            pendingWebFocusRef.current = null;
+            postToOverlay({
+              source: 'ars-workbench',
+              type: 'ars:focus-remark',
+              payload: pending,
+            });
+          }
+          break;
+        }
+        case 'ars:route-change': {
+          setCurrentRoute(data.payload.route);
+          break;
+        }
+        case 'ars:remarks-changed': {
+          void Promise.all([refreshRemarks(), getHealth().then((h) => {
+            setBootState((prev) =>
+              prev.status === 'ready'
+                ? { status: 'ready', data: { ...prev.data, health: h } }
+                : prev,
+            );
+          }).catch(() => undefined)]);
+          break;
+        }
+        case 'ars:select-remark': {
+          setSelectedRemarkId(data.payload.remarkId);
+          break;
+        }
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [annotationMode, postToOverlay, refreshRemarks, showPins]);
+
+  const handleUpdateTargetUrl = async (nextUrl: string | null) => {
+    try {
+      await updateConfig(nextUrl);
+      setOverlayReady(false);
+      setProxyReachable('unknown');
+      setIframeReloadKey((k) => k + 1);
+      await refreshWorkspace();
+      pushToast(
+        'success',
+        nextUrl ? `已切换预览目标为 ${nextUrl}` : '已清除预览目标地址',
+      );
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : '更新目标地址失败',
+      );
+    }
+  };
+
+  const handleUploadImageFile = useCallback(
+    async (file: File, title?: string) => {
+      try {
+        const res = await uploadImageTarget({ kind: 'file', file, title });
+        await refreshWorkspace();
+        setSelection({ kind: 'image', targetId: res.target.id });
+        pushToast('success', `已创建图片画布「${res.target.title}」`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '图片上传失败';
+        pushToast('error', msg);
+        throw err;
+      }
+    },
+    [pushToast, refreshWorkspace],
+  );
+
+  const handleDeleteImageTarget = async (target: TargetRecord) => {
+    try {
+      await deleteTarget(target.id);
+      if (selection.kind === 'image' && selection.targetId === target.id) {
+        setSelection({ kind: 'web' });
+      }
+      await refreshWorkspace();
+      pushToast('info', `已删除画布「${target.title}」`);
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : '删除画布失败',
+      );
+    }
+  };
+
+  const handleSelectRemark = (remark: RemarkWithRelations) => {
+    setSelectedRemarkId(remark.id);
+    const targetKind = remark.target?.kind;
+    const isImageRemark =
+      targetKind === 'image' || remark.anchor.kind.startsWith('image-');
+
+    if (isImageRemark) {
+      setSelection({ kind: 'image', targetId: remark.targetId });
+      setImageFocusRequest({ remarkId: remark.id, nonce: Date.now() });
+      return;
+    }
+
+    if (selection.kind !== 'web') {
+      pendingWebFocusRef.current = {
+        remarkId: remark.id,
+        routeOrRef: remark.routeOrRef,
+      };
+      setOverlayReady(false);
+      setSelection({ kind: 'web' });
+      return;
+    }
+
+    postToOverlay({
+      source: 'ars-workbench',
+      type: 'ars:focus-remark',
+      payload: {
+        remarkId: remark.id,
+        routeOrRef: remark.routeOrRef,
+      },
+    });
+  };
+
+  const handleTransitionStatus = async (
+    remark: RemarkWithRelations,
+    nextStatus: RemarkStatus,
+  ) => {
+    setBusyRemarkIds((prev) => new Set(prev).add(remark.id));
+    try {
+      await updateRemark(remark.id, { status: nextStatus });
+      await refreshRemarks();
+      postToOverlay({ source: 'ars-workbench', type: 'ars:refresh', payload: {} });
+      pushToast(
+        'success',
+        nextStatus === 'resolved'
+          ? `批注 #${remark.seqNo} 已验收通过`
+          : nextStatus === 'open'
+            ? `批注 #${remark.seqNo} 已重新打开`
+            : `批注 #${remark.seqNo} 已更新为处理中`,
+      );
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : '更新批注状态失败',
+      );
+    } finally {
+      setBusyRemarkIds((prev) => {
+        const next = new Set(prev);
+        next.delete(remark.id);
+        return next;
+      });
+    }
+  };
+
+  const handleDeleteRemark = async (remark: RemarkWithRelations) => {
+    setBusyRemarkIds((prev) => new Set(prev).add(remark.id));
+    try {
+      await deleteRemark(remark.id);
+      if (selectedRemarkId === remark.id) {
+        setSelectedRemarkId(null);
+      }
+      await refreshRemarks();
+      postToOverlay({ source: 'ars-workbench', type: 'ars:refresh', payload: {} });
+      pushToast('info', `已删除批注 #${remark.seqNo}`);
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : '删除批注失败',
+      );
+    } finally {
+      setBusyRemarkIds((prev) => {
+        const next = new Set(prev);
+        next.delete(remark.id);
+        return next;
+      });
+    }
+  };
+
+  const handleCopyForAgent = async (mode: 'bundle' | 'command' | 'markdown') => {
+    try {
+      if (mode === 'command') {
+        const cmd =
+          '请处理当前项目的 ARS 批注：\n1. 运行 `ars pull --status open --format md` 获取完整批注与参考图绝对路径\n2. 使用 read_file 查看参考图并完成代码修复\n3. 修复后运行 `ars resolve <seq_no...> --note "<修复说明>"` 回写状态';
+        await navigator.clipboard.writeText(cmd);
+        pushToast('success', '已复制 Agent CLI 拉取指令');
+        return;
+      }
+
+      const { markdown, payload } = await exportRemarksMarkdown('open');
+      if (mode === 'markdown') {
+        await navigator.clipboard.writeText(markdown);
+        pushToast('success', '已复制待处理批注 Markdown');
+        return;
+      }
+
+      const openCount = payload?.count ?? counts.open;
+      const text =
+        openCount === 0
+          ? '当前没有待处理（open）的 ARS 批注。如需全量核对可运行 `ars pull --status all`。'
+          : `请根据以下 ${openCount} 条 ARS 可视化批注修改代码（如需最新附件路径请运行 \`ars pull --status open\`，若有参考图请使用 \`read_file\` 查看附件绝对路径，修复后执行 \`ars resolve <seq_no...> --note "<修复说明>"\`）：\n\n${markdown}`;
+
+      await navigator.clipboard.writeText(text);
+      pushToast('success', `已复制 ${openCount} 条批注与 Agent 执行指令`);
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : '复制到剪贴板失败',
+      );
+    }
+  };
+
+  // Boot Loading & Boot Error States
+  if (bootState.status === 'loading') {
+    return (
+      <div className="h-screen w-screen bg-[#0B0D12] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3 text-zinc-300">
+          <Loader2 className="w-7 h-7 animate-spin text-indigo-400" />
+          <p className="text-xs font-medium">正在连接 ARS 工作台...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (bootState.status === 'error') {
+    return (
+      <div className="h-screen w-screen bg-[#0B0D12] flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-2xl border border-rose-500/30 bg-[#141720] p-6 text-center space-y-4">
+          <AlertTriangle className="w-9 h-9 text-rose-400 mx-auto" />
+          <div className="space-y-1">
+            <h1 className="text-sm font-semibold text-zinc-100">
+              工作台初始化失败
+            </h1>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              {bootState.message}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshWorkspace()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>重试连接</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const apiOrigin =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : `http://localhost:${health?.serverPort ?? 4321}`;
+
+  return (
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0B0D12] text-zinc-100">
+      <TopCommandBar
+        health={health}
+        targets={targets}
+        selection={selection}
+        onSelectStage={(next) => {
+          setSelection(next);
+          if (next.kind === 'web') {
+            setOverlayReady(false);
+          }
+        }}
+        onDeleteImageTarget={(t) => void handleDeleteImageTarget(t)}
+        onOpenUploadModal={() => setUploadModalOpen(true)}
+        onUpdateTargetUrl={handleUpdateTargetUrl}
+        annotationMode={annotationMode}
+        onChangeMode={handleChangeMode}
+        showPins={showPins}
+        onTogglePins={handleTogglePins}
+        onCopyForAgent={handleCopyForAgent}
+        onOpenEmbedModal={() => setEmbedModalOpen(true)}
+        proxyReachable={proxyReachable}
+        openCount={counts.open}
+      />
+
+      <main className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+        {selection.kind === 'web' ? (
+          <WebStage
+            iframeRef={iframeRef}
+            targetUrl={health?.targetUrl ?? null}
+            proxyUrl={proxyUrl}
+            currentRoute={currentRoute}
+            overlayReady={overlayReady}
+            proxyReachable={proxyReachable}
+            onConfigureTargetUrl={async (url) => {
+              await handleUpdateTargetUrl(url);
+            }}
+            onRefresh={() => {
+              setOverlayReady(false);
+              setProxyReachable('unknown');
+              setIframeReloadKey((k) => k + 1);
+              postToOverlay({
+                source: 'ars-workbench',
+                type: 'ars:refresh',
+                payload: {},
+              });
+            }}
+            onIframeLoad={() => {
+              setProxyReachable((prev) =>
+                prev === 'offline' ? 'unknown' : 'online',
+              );
+            }}
+            onIframeError={() => {
+              setProxyReachable('offline');
+            }}
+            reloadKey={iframeReloadKey}
+          />
+        ) : (
+          <ImageCanvasStage
+            target={activeImageTarget}
+            remarks={remarksState.status === 'ready' ? remarksState.data : []}
+            annotationMode={annotationMode}
+            showPins={showPins}
+            selectedRemarkId={selectedRemarkId}
+            focusRequest={imageFocusRequest}
+            onSelectRemark={(remark) => setSelectedRemarkId(remark.id)}
+            onRemarkCreated={async (remarkId) => {
+              setSelectedRemarkId(remarkId);
+              await refreshRemarks();
+            }}
+            onUploadNewImageTarget={async (file) => {
+              await handleUploadImageFile(file);
+            }}
+            onNotify={pushToast}
+          />
+        )}
+
+        <RemarksSidebar
+          state={remarksState}
+          counts={counts}
+          statusFilter={statusFilter}
+          onChangeStatusFilter={setStatusFilter}
+          scope={scope}
+          onChangeScope={setScope}
+          activeTargetId={activeTargetId}
+          selectedRemarkId={selectedRemarkId}
+          busyRemarkIds={busyRemarkIds}
+          onSelectRemark={handleSelectRemark}
+          onTransitionStatus={(r, status) =>
+            void handleTransitionStatus(r, status)
+          }
+          onDeleteRemark={(r) => void handleDeleteRemark(r)}
+          onOpenLightbox={setLightboxImage}
+          onRetry={() => void refreshRemarks()}
+        />
+      </main>
+
+      <LightboxModal
+        image={lightboxImage}
+        onClose={() => setLightboxImage(null)}
+      />
+
+      <EmbedScriptModal
+        open={embedModalOpen}
+        onClose={() => setEmbedModalOpen(false)}
+        apiOrigin={apiOrigin}
+      />
+
+      <UploadImageTargetModal
+        open={uploadModalOpen}
+        onClose={() => setUploadModalOpen(false)}
+        onUploadFile={handleUploadImageFile}
+      />
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+    </div>
+  );
+}
+export default App;

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -231,43 +232,80 @@ describe('@ars/cli — Full Agent & Workspace Roundtrip', () => {
     expect(missingRes.stderr).toContain('SERVER_NOT_INSTALLED');
     expect(missingRes.stderr).toContain('@ars/server');
 
-    // Present @ars/server case
+    // Present @ars/server case + SIGINT/SIGTERM graceful shutdown
     let receivedOpts: StartArsServerOptions | null = null;
-    const okRes = await execCli(
-      [
-        'serve',
-        '--target',
-        'http://localhost:4000',
-        '--port',
-        '4401',
-        '--proxy-port',
-        '4402',
-      ],
+    let closeCalls = 0;
+    const signals = new EventEmitter();
+    const exitPromise = new Promise<number>((resolve) => {
+      void execCli(
+        [
+          'serve',
+          '--target',
+          'http://localhost:4000',
+          '--port',
+          '4401',
+          '--proxy-port',
+          '4402',
+        ],
+        {
+          cwd: root,
+          signalTarget: signals,
+          exit: (code) => resolve(code),
+          loadServerModule: async () => ({
+            async startArsServer(opts) {
+              receivedOpts = opts;
+              return {
+                serverPort: opts.port ?? 4321,
+                proxyPort: opts.proxyPort ?? 4322,
+                serverUrl: `http://localhost:${opts.port ?? 4321}`,
+                proxyUrl: `http://localhost:${opts.proxyPort ?? 4322}`,
+                async close() {
+                  closeCalls += 1;
+                },
+              };
+            },
+          }),
+        },
+      ).then((okRes) => {
+        expect(okRes.exitCode).toBe(0);
+        expect(receivedOpts).toEqual({
+          workspaceRoot: path.resolve(root),
+          targetUrl: 'http://localhost:4000',
+          port: 4401,
+          proxyPort: 4402,
+        });
+        expect(okRes.stdout).toContain('http://localhost:4401');
+        expect(okRes.stdout).toContain('http://localhost:4402');
+        signals.emit('SIGINT');
+      });
+    });
+
+    expect(await exitPromise).toBe(0);
+    expect(closeCalls).toBe(1);
+    expect(signals.listenerCount('SIGINT')).toBe(0);
+    expect(signals.listenerCount('SIGTERM')).toBe(0);
+
+    // EADDRINUSE case prints clear --port / --proxy-port hint
+    const portBusyRes = await execCli(
+      ['serve', '--port', '4321', '--proxy-port', '4322'],
       {
         cwd: root,
+        signalTarget: null,
         loadServerModule: async () => ({
-          async startArsServer(opts) {
-            receivedOpts = opts;
-            return {
-              serverPort: opts.port ?? 4321,
-              proxyPort: opts.proxyPort ?? 4322,
-              serverUrl: `http://localhost:${opts.port ?? 4321}`,
-              proxyUrl: `http://localhost:${opts.proxyPort ?? 4322}`,
-              async close() {},
-            };
+          async startArsServer() {
+            const err = new Error(
+              'listen EADDRINUSE: address already in use 127.0.0.1:4321',
+            ) as NodeJS.ErrnoException;
+            err.code = 'EADDRINUSE';
+            throw err;
           },
         }),
       },
     );
-    expect(okRes.exitCode).toBe(0);
-    expect(receivedOpts).toEqual({
-      workspaceRoot: path.resolve(root),
-      targetUrl: 'http://localhost:4000',
-      port: 4401,
-      proxyPort: 4402,
-    });
-    expect(okRes.stdout).toContain('http://localhost:4401');
-    expect(okRes.stdout).toContain('http://localhost:4402');
+    expect(portBusyRes.exitCode).toBe(1);
+    expect(portBusyRes.stderr).toContain('PORT_IN_USE');
+    expect(portBusyRes.stderr).toContain('--port');
+    expect(portBusyRes.stderr).toContain('--proxy-port');
   });
 
   it('outputs ars guide and installs SKILL.md via ars skill install', async () => {

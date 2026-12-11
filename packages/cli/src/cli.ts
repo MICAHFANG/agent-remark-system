@@ -19,12 +19,19 @@ import {
   type RemarkStatusFilter,
 } from '@ars/core';
 
+export interface SignalTarget {
+  once(signal: 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
+  off(signal: 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
+}
+
 export interface CliIO {
   cwd?: string;
   stdout?: (chunk: string) => void;
   stderr?: (chunk: string) => void;
   loadServerModule?: () => Promise<ArsServerModule>;
   skillSourcePath?: string;
+  signalTarget?: SignalTarget | null;
+  exit?: (code: number) => void;
 }
 
 const DEFAULT_SERVER_PORT = 4321;
@@ -115,6 +122,17 @@ function isModuleNotFoundError(err: unknown): boolean {
     err.message.includes("Cannot find package '@ars/server'") ||
     err.message.includes("Cannot find module '@ars/server'")
   );
+}
+
+function isAddrInUseError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const code = (err as NodeJS.ErrnoException).code;
+  if (code === 'EADDRINUSE') return true;
+  if (err.message.includes('EADDRINUSE')) return true;
+  if (err.cause instanceof Error) {
+    return isAddrInUseError(err.cause);
+  }
+  return false;
 }
 
 const GUIDE_TEXT = `# ARS (AgentRemarkSystem) Guide
@@ -228,12 +246,52 @@ export async function runCli(
           );
         }
 
-        const running = await serverModule.startArsServer({
-          workspaceRoot,
-          targetUrl: opts.target,
-          port,
-          proxyPort,
-        });
+        let running;
+        try {
+          running = await serverModule.startArsServer({
+            workspaceRoot,
+            targetUrl: opts.target,
+            port,
+            proxyPort,
+          });
+        } catch (err) {
+          if (isAddrInUseError(err)) {
+            throw new ArsError(
+              'PORT_IN_USE',
+              `Port already in use (workbench port=${port}, proxy port=${proxyPort}). Hint: pick free ports with "ars serve --port <port> --proxy-port <proxyPort>".`,
+            );
+          }
+          throw err;
+        }
+
+        const signalTarget =
+          io.signalTarget === undefined ? process : io.signalTarget;
+        const exitFn = io.exit ?? ((code: number) => process.exit(code));
+        if (signalTarget) {
+          let shuttingDown = false;
+          const onSigInt = () => shutdown('SIGINT');
+          const onSigTerm = () => shutdown('SIGTERM');
+          const shutdown = (signal: 'SIGINT' | 'SIGTERM') => {
+            if (shuttingDown) return;
+            shuttingDown = true;
+            signalTarget.off('SIGINT', onSigInt);
+            signalTarget.off('SIGTERM', onSigTerm);
+            writeOut(`\nReceived ${signal}, shutting down ARS server...\n`);
+            void running
+              .close()
+              .then(
+                () => exitFn(0),
+                (closeErr: unknown) => {
+                  writeErr(
+                    `Error closing ARS server: ${closeErr instanceof Error ? closeErr.message : String(closeErr)}\n`,
+                  );
+                  exitFn(1);
+                },
+              );
+          };
+          signalTarget.once('SIGINT', onSigInt);
+          signalTarget.once('SIGTERM', onSigTerm);
+        }
 
         writeOut(`ARS workbench running at ${running.serverUrl}\n`);
         if (running.proxyUrl) {
