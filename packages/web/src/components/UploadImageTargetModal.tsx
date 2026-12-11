@@ -27,7 +27,7 @@ export function UploadImageTargetModal({
 
   const submitFile = async (file: File) => {
     if (!isAllowedImageFile(file)) {
-      setError('仅支持 PNG / JPEG / WebP / GIF / SVG 图片');
+      setError('仅支持 PNG / JPEG / WebP / GIF / SVG 格式图片');
       return;
     }
     setBusy(true);
@@ -64,21 +64,21 @@ export function UploadImageTargetModal({
         if (!busy) onClose();
       }}
       size="sm"
-      title="上传或粘贴设计图 / 截图"
-      subtitle="创建新的图片画布产物，支持百分比坐标点选与框选批注。"
+      title="上传或粘贴设计图"
+      subtitle="创建新的静态设计图画布，支持百分比坐标点选与框选批注。"
     >
       <div className="space-y-3">
         <div>
-          <label className="block text-[11px] font-medium text-zinc-400 mb-1">
-            产物名称（可选，默认使用文件名）
+          <label className="block text-[11px] font-medium text-[#888888] mb-1.5">
+            画布名称（可选，默认使用文件名）
           </label>
           <input
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="例如：首页 Hero 设计稿 v2"
+            placeholder="例如：首页视觉稿 v2"
             disabled={busy}
-            className="w-full px-3 py-1.5 rounded-lg bg-[#0B0D12] border border-white/10 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
+            className="w-full px-2.5 py-2 rounded-[4px] bg-[#252525] border border-[#555555] text-[12px] text-[#f5f5f5] placeholder:text-[#777777] focus:outline-none focus:border-[#f5f5f5] transition-colors"
           />
         </div>
 
@@ -107,26 +107,26 @@ export function UploadImageTargetModal({
             if (first) void submitFile(first);
           }}
           onClick={() => !busy && inputRef.current?.click()}
-          className={`rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
+          className={`rounded-[8px] border border-dashed p-6 text-center cursor-pointer transition-colors ${
             dragging
-              ? 'border-indigo-400 bg-indigo-500/10'
-              : 'border-white/15 bg-[#0B0D12] hover:border-white/30'
+              ? 'border-[#f5f5f5] bg-[#252525]'
+              : 'border-[#555555] bg-[#101010] hover:border-[#888888] hover:bg-[#252525]/60'
           }`}
         >
           {busy ? (
-            <div className="flex flex-col items-center gap-2 text-zinc-300">
-              <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
-              <span className="text-xs">正在上传并解析尺寸...</span>
+            <div className="flex flex-col items-center gap-2 text-[#f5f5f5]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#f5f5f5]" />
+              <span className="text-[12px]">正在上传并解析尺寸...</span>
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-2">
-              <div className="w-10 h-10 rounded-full bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-300">
-                <Upload className="w-5 h-5" />
+            <div className="flex flex-col items-center gap-2.5">
+              <div className="w-10 h-10 rounded-[8px] bg-[#252525] border border-[#333333] flex items-center justify-center text-[#f5f5f5]">
+                <Upload className="w-[18px] h-[18px]" strokeWidth={1.75} />
               </div>
-              <p className="text-xs font-medium text-zinc-200">
+              <p className="text-[12px] font-medium text-[#f5f5f5]">
                 点击选择文件、拖拽图片到此处，或直接按 ⌘V 粘贴截图
               </p>
-              <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+              <div className="flex items-center gap-3 text-[11px] text-[#777777]">
                 <span className="inline-flex items-center gap-1">
                   <ImagePlus className="w-3 h-3" /> PNG / JPG / WebP / GIF / SVG
                 </span>
@@ -139,7 +139,7 @@ export function UploadImageTargetModal({
         </div>
 
         {error && (
-          <p className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2">
+          <p className="text-[12px] text-[#f3b2b2] bg-[#101010] border border-[#b85c5c] rounded-[4px] px-3 py-2">
             {error}
           </p>
         )}

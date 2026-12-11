@@ -1,14 +1,9 @@
 import { useState } from 'react';
 import {
-  Bot,
-  Check,
   ChevronDown,
   ChevronUp,
-  Clock,
   Image as ImageIcon,
   Loader2,
-  RotateCcw,
-  Trash2,
 } from 'lucide-react';
 import {
   canTransitionRemarkStatus,
@@ -23,7 +18,6 @@ import {
   STATUS_META,
 } from '../lib/labels';
 import type { LightboxImage } from '../types/workbench';
-import { Badge } from './ui/Badge';
 
 export interface RemarkDetailCardProps {
   remark: RemarkWithRelations;
@@ -31,7 +25,10 @@ export interface RemarkDetailCardProps {
   selected?: boolean;
   busy?: boolean;
   onSelect?: (remark: RemarkWithRelations) => void;
-  onTransitionStatus: (remark: RemarkWithRelations, nextStatus: RemarkStatus) => void;
+  onTransitionStatus: (
+    remark: RemarkWithRelations,
+    nextStatus: RemarkStatus,
+  ) => void;
   onDelete: (remark: RemarkWithRelations) => void;
   onOpenLightbox: (image: LightboxImage) => void;
 }
@@ -55,69 +52,71 @@ export function RemarkDetailCard({
   const anchorSummary = formatAnchorSummary(remark.anchor);
   const trimmedContent = remark.content.trim();
   const isLongText = trimmedContent.length > LONG_TEXT_THRESHOLD;
+  const isResolved = remark.status === 'resolved';
 
-  const isSidebar = variant === 'sidebar';
+  const severityTagClass =
+    remark.severity === 'blocker'
+      ? 'prio-block'
+      : remark.severity === 'nit'
+        ? 'prio-minor'
+        : 'prio-normal';
+
+  const timeLabel = new Date(
+    remark.resolvedAt ?? remark.updatedAt ?? remark.createdAt,
+  ).toLocaleTimeString('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 
   return (
     <article
       onClick={() => onSelect?.(remark)}
-      className={`group rounded-xl border transition-all ${
-        isSidebar ? 'p-3' : 'p-3.5 shadow-2xl shadow-black/60'
+      className={`rounded-[8px] border bg-[#101010] p-3 flex flex-col gap-2 transition-colors ${
+        variant === 'popover' ? 'border-[#555555]' : ''
       } ${onSelect ? 'cursor-pointer' : ''} ${
         selected
-          ? 'border-indigo-500/70 bg-indigo-500/[0.08] ring-1 ring-indigo-500/30'
-          : 'border-white/10 bg-[#151822] hover:border-white/20 hover:bg-[#181C28]'
-      }`}
+          ? 'border-[#f5f5f5]'
+          : 'border-[#333333] hover:border-[#555555]'
+      } ${isResolved ? 'opacity-[0.78]' : ''}`}
     >
-      {/* Header: #seqNo + status + category + severity */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+      {/* Card Head: #seqNo + category tag + severity tag | status label */}
+      <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-          <Badge variant="code" size="xs">
+          <span className="text-[12px] font-bold text-[#ffffff] bg-[#585757] px-1.5 py-[1px] rounded-[10px] leading-[1.3]">
             #{remark.seqNo}
-          </Badge>
-          <Badge variant={statusMeta.badgeVariant} size="xs" dot>
-            {statusMeta.label}
-          </Badge>
-          <Badge variant="neutral" size="xs">
-            {CATEGORY_LABEL[remark.category]}
-          </Badge>
-          {remark.severity !== 'normal' && (
-            <Badge variant={severityMeta.badgeVariant} size="xs">
-              {severityMeta.label}
-            </Badge>
-          )}
+          </span>
+          <span className="ars-tag">{CATEGORY_LABEL[remark.category]}</span>
+          <span className={`ars-tag ${severityTagClass}`}>
+            {severityMeta.label}
+          </span>
         </div>
-        <span className="text-[10px] font-mono text-zinc-500 shrink-0">
-          {new Date(remark.createdAt).toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
+
+        <span
+          className={`text-[10px] shrink-0 ${
+            isResolved ? 'text-[#6cc794]' : 'text-[#888888]'
+          }`}
+        >
+          {statusMeta.label}
         </span>
       </div>
 
-      {/* Route / target + anchor excerpt */}
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span
-          title={remark.routeOrRef}
-          className="inline-flex items-center max-w-full px-1.5 py-0.5 rounded bg-black/40 border border-white/8 font-mono text-zinc-300 truncate"
-        >
-          {remark.target?.kind === 'image' ? '🖼 ' : ''}
-          {remark.routeOrRef}
-        </span>
-        <span
-          title={anchorSummary}
-          className="font-mono text-zinc-400 truncate max-w-full"
-        >
-          {anchorSummary}
+      {/* Route / Target + Selector Metadata */}
+      <div
+        title={`${remark.routeOrRef} · ${anchorSummary}`}
+        className="text-[11px] text-[#777777] flex items-center gap-1.5 min-w-0"
+      >
+        <span className="truncate">
+          {remark.routeOrRef} · {anchorSummary}
         </span>
       </div>
 
-      {/* Remark text (supports empty text for image-only remarks + overflow toggle) */}
-      <div className="mt-2">
+      {/* Body Text */}
+      <div>
         {trimmedContent ? (
           <div>
             <p
-              className={`text-xs leading-relaxed text-zinc-100 whitespace-pre-wrap break-words ${
+              className={`text-[12px] leading-[1.55] text-[#f5f5f5] whitespace-pre-wrap break-words ${
                 isLongText && !expanded ? 'line-clamp-3' : ''
               }`}
             >
@@ -130,7 +129,7 @@ export function RemarkDetailCard({
                   event.stopPropagation();
                   setExpanded((prev) => !prev);
                 }}
-                className="mt-1 inline-flex items-center gap-0.5 text-[11px] text-indigo-400 hover:text-indigo-300"
+                className="mt-1 inline-flex items-center gap-0.5 text-[11px] text-[#888888] hover:text-[#f5f5f5] transition-colors"
               >
                 {expanded ? (
                   <>
@@ -147,16 +146,16 @@ export function RemarkDetailCard({
             )}
           </div>
         ) : (
-          <p className="text-[11px] italic text-zinc-500 flex items-center gap-1">
+          <p className="text-[11px] italic text-[#777777] flex items-center gap-1">
             <ImageIcon className="w-3 h-3" />
             <span>纯图批注（无文字说明）</span>
           </p>
         )}
       </div>
 
-      {/* Reference attachments */}
+      {/* Reference Attachments (Juice .note-attachment thumb chips) */}
       {remark.attachments.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {remark.attachments.map((att) => {
             const url = getAttachmentFileUrl(att.filename);
             return (
@@ -171,96 +170,85 @@ export function RemarkDetailCard({
                   });
                 }}
                 title="点击放大查看参考图"
-                className="relative w-14 h-14 rounded-md overflow-hidden border border-white/15 bg-black/50 hover:border-indigo-400 transition-colors shrink-0"
+                className="inline-flex items-center gap-[7px] px-[7px] py-1 bg-[#252525] border border-[#333333] hover:border-[#555555] rounded-[4px] max-w-full transition-colors"
               >
                 <img
                   src={url}
                   alt={att.filename}
                   loading="lazy"
-                  className="w-full h-full object-cover"
+                  className="w-6 h-6 rounded-[2px] object-cover shrink-0 bg-[#111111]"
                 />
+                <span className="text-[11px] text-[#888888] truncate max-w-[180px]">
+                  {att.filename}
+                </span>
               </button>
             );
           })}
         </div>
       )}
 
-      {/* Agent reply resolution banner */}
+      {/* Agent Repair Receipt (2px solid #16884c left accent) */}
       {remark.agentReply && (
-        <div className="mt-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-100">
-          <div className="flex items-center gap-1.5 font-medium text-emerald-300 mb-0.5">
-            <Bot className="w-3.5 h-3.5 shrink-0" />
-            <span>Agent 修复说明</span>
+        <div className="bg-[#252525] border-l-2 border-l-[#16884c] rounded-r-[4px] px-2.5 py-2 text-[11px] leading-[1.5] text-[#f5f5f5]">
+          <div className="flex items-center justify-between text-[10px] text-[#888888] mb-0.5">
+            <span>Agent 修复回执</span>
+            <span>{timeLabel}</span>
           </div>
-          <p className="leading-relaxed whitespace-pre-wrap break-words text-emerald-100/90">
-            {remark.agentReply}
-          </p>
+          <p className="whitespace-pre-wrap break-words">{remark.agentReply}</p>
         </div>
       )}
 
-      {/* Actions */}
+      {/* Card Actions */}
       <div
-        className="mt-2.5 pt-2 border-t border-white/8 flex items-center justify-between gap-2"
+        className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-[#222222]"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-1.5">
-          {remark.status !== 'resolved' &&
-            canTransitionRemarkStatus(remark.status, 'resolved') && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onTransitionStatus(remark, 'resolved')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30 disabled:opacity-50 transition-colors"
-              >
-                {busy ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Check className="w-3 h-3" />
-                )}
-                <span>验收通过</span>
-              </button>
-            )}
+        {remark.status === 'open' &&
+          canTransitionRemarkStatus(remark.status, 'in_progress') && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onTransitionStatus(remark, 'in_progress')}
+              className="ars-action-link"
+            >
+              <span>处理中</span>
+            </button>
+          )}
 
-          {remark.status === 'open' &&
-            canTransitionRemarkStatus(remark.status, 'in_progress') && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onTransitionStatus(remark, 'in_progress')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 border border-sky-500/25 disabled:opacity-50 transition-colors"
-              >
-                <Clock className="w-3 h-3" />
-                <span>处理中</span>
-              </button>
-            )}
+        {remark.status !== 'resolved' &&
+          canTransitionRemarkStatus(remark.status, 'resolved') && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onTransitionStatus(remark, 'resolved')}
+              className="ars-action-link"
+            >
+              {busy && <Loader2 className="w-3 h-3 animate-spin" />}
+              <span>标记已解决</span>
+            </button>
+          )}
 
-          {remark.status !== 'open' &&
-            canTransitionRemarkStatus(remark.status, 'open') && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onTransitionStatus(remark, 'open')}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30 disabled:opacity-50 transition-colors"
-              >
-                {busy ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <RotateCcw className="w-3 h-3" />
-                )}
-                <span>Reopen</span>
-              </button>
-            )}
-        </div>
+        {remark.status !== 'open' &&
+          canTransitionRemarkStatus(remark.status, 'open') && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onTransitionStatus(remark, 'open')}
+              className="ars-action-link"
+            >
+              {busy && <Loader2 className="w-3 h-3 animate-spin" />}
+              <span>重新打开</span>
+            </button>
+          )}
 
         <button
           type="button"
           disabled={busy}
           onClick={() => onDelete(remark)}
           aria-label={`删除批注 #${remark.seqNo}`}
-          title="删除批注"
-          className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 disabled:opacity-50 transition-colors"
+          className="ars-action-link danger"
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          删除
         </button>
       </div>
     </article>

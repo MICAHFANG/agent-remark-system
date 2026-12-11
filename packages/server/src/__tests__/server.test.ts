@@ -814,7 +814,7 @@ describe('@ars/server reverse proxy', () => {
     const unsetRes = await fetch(`${server.proxyUrl}/`);
     expect(unsetRes.status).toBe(502);
     expect(unsetRes.headers.get('content-type')).toContain('text/html');
-    expect(await unsetRes.text()).toContain('Target URL Not Configured');
+    expect(await unsetRes.text()).toContain('未配置目标站点地址');
 
     // 2. Point to offline closed port -> 502 friendly HTML (ECONNREFUSED)
     const closedPort = await getUnusedPort();
@@ -828,7 +828,7 @@ describe('@ars/server reverse proxy', () => {
     const offlineRes = await fetch(`${server.proxyUrl}/`);
     expect(offlineRes.status).toBe(502);
     expect(offlineRes.headers.get('content-type')).toContain('text/html');
-    expect(await offlineRes.text()).toContain('Target Server Unreachable');
+    expect(await offlineRes.text()).toContain('无法连接目标开发服务器');
 
     // 3. Dynamically retarget live proxy to Upstream A
     const retargetARes = await fetch(`${server.serverUrl}/api/config`, {

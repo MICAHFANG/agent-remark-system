@@ -14,8 +14,8 @@ export interface ModalProps {
 }
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
-  sm: 'max-w-md',
-  md: 'max-w-lg',
+  sm: 'max-w-[440px]',
+  md: 'max-w-[480px]',
   lg: 'max-w-2xl',
   xl: 'max-w-5xl',
 };
@@ -45,7 +45,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/72 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -55,18 +55,18 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className={`w-full ${SIZE_CLASSES[size]} rounded-xl border border-white/10 bg-[#141720] shadow-2xl shadow-black/60 overflow-hidden flex flex-col max-h-[90vh]`}
+        className={`w-full ${SIZE_CLASSES[size]} rounded-[10px] border border-[#555555] bg-[#111111] overflow-hidden flex flex-col max-h-[90vh] ars-popover-in`}
       >
         {(title || subtitle) && (
-          <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-white/10 bg-[#181C26]">
+          <div className="flex items-start justify-between gap-3 px-[18px] py-[14px] border-b border-[#222222] bg-[#111111]">
             <div className="min-w-0">
               {title && (
-                <h2 className="text-sm font-semibold text-zinc-100 truncate">
+                <h2 className="text-[15px] font-bold text-[#f5f5f5] truncate">
                   {title}
                 </h2>
               )}
               {subtitle && (
-                <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                <p className="text-[12px] text-[#888888] mt-1 leading-relaxed">
                   {subtitle}
                 </p>
               )}
@@ -74,18 +74,19 @@ export function Modal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="关闭弹窗"
-              className="p-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/10 transition-colors shrink-0"
+              aria-label="关闭"
+              title="关闭"
+              className="ars-icon-btn shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-[15px] h-[15px]" strokeWidth={1.75} />
             </button>
           </div>
         )}
 
-        <div className="p-4 overflow-y-auto flex-1">{children}</div>
+        <div className="p-[18px] overflow-y-auto flex-1">{children}</div>
 
         {footer && (
-          <div className="px-4 py-3 border-t border-white/10 bg-[#11141C] flex items-center justify-end gap-2">
+          <div className="px-[18px] py-3 border-t border-[#222222] bg-[#111111] flex items-center justify-end gap-2">
             {footer}
           </div>
         )}

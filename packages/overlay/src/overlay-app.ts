@@ -17,6 +17,7 @@ import {
   PENDING_FOCUS_STORAGE_KEY,
   REMARK_CATEGORIES,
   REMARK_SEVERITIES,
+  REMARK_STATUS_LABELS,
   type DraftSelection,
   type OverlayConfig,
   type OverlayMode,
@@ -70,10 +71,10 @@ function fileToDataUrl(file: File): Promise<string> {
       if (typeof reader.result === 'string') {
         resolve(reader.result);
       } else {
-        reject(new Error('Failed to read image file'));
+        reject(new Error('读取图片文件失败'));
       }
     };
-    reader.onerror = () => reject(reader.error ?? new Error('FileReader error'));
+    reader.onerror = () => reject(reader.error ?? new Error('文件读取出错'));
     reader.readAsDataURL(file);
   });
 }
@@ -94,14 +95,37 @@ function isEditableEventTarget(event: KeyboardEvent): boolean {
 function statusChipClass(status: RemarkStatus): string {
   switch (status) {
     case 'resolved':
-      return 'ars-chip-emerald';
+      return 'ars-chip-status-resolved';
     case 'in_progress':
-      return 'ars-chip-amber';
+      return 'ars-chip-status-in_progress';
     case 'dismissed':
-      return 'ars-chip-zinc';
+      return 'ars-chip-status-dismissed';
     default:
-      return 'ars-chip-blue';
+      return 'ars-chip-status-open';
   }
+}
+
+function severityChipClass(severity: RemarkSeverity): string {
+  switch (severity) {
+    case 'blocker':
+      return 'ars-chip-blocker';
+    case 'nit':
+      return 'ars-chip-nit';
+    default:
+      return 'ars-chip-normal';
+  }
+}
+
+function getCategoryLabel(category: RemarkCategory): string {
+  return REMARK_CATEGORIES.find((c) => c.value === category)?.label ?? category;
+}
+
+function getSeverityLabel(severity: RemarkSeverity): string {
+  return REMARK_SEVERITIES.find((s) => s.value === severity)?.label ?? severity;
+}
+
+function getStatusLabel(status: RemarkStatus): string {
+  return REMARK_STATUS_LABELS[status] ?? status;
 }
 
 export interface MountedOverlayHandle {
@@ -545,7 +569,7 @@ export class ArsOverlayApp {
 
     const remaining = MAX_ATTACHMENTS_PER_REMARK - this.draftImages.length;
     if (remaining <= 0) {
-      this.composerError = `Up to ${MAX_ATTACHMENTS_PER_REMARK} reference images allowed.`;
+      this.composerError = `最多只能添加 ${MAX_ATTACHMENTS_PER_REMARK} 张参考图。`;
       this.renderComposerError();
       return;
     }
@@ -557,7 +581,7 @@ export class ArsOverlayApp {
         added.push({
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           dataUrl,
-          filename: file.name || 'pasted-image.png',
+          filename: file.name || '粘贴图片.png',
         });
       } catch {
         // Ignore unreadable image
@@ -568,7 +592,7 @@ export class ArsOverlayApp {
       this.draftImages = [...this.draftImages, ...added];
       this.composerError =
         incoming.length > remaining
-          ? `Kept first ${remaining} image(s); max ${MAX_ATTACHMENTS_PER_REMARK} per remark.`
+          ? `已保留前 ${remaining} 张图片，单条批注最多支持 ${MAX_ATTACHMENTS_PER_REMARK} 张参考图。`
           : null;
       this.renderComposerAttachments();
       this.renderComposerError();
@@ -579,7 +603,7 @@ export class ArsOverlayApp {
     if (!this.draft || this.submitting) return;
     const trimmed = this.draftContent.trim();
     if (!trimmed && this.draftImages.length === 0) {
-      this.composerError = 'Add remark text or attach/paste at least 1 reference image.';
+      this.composerError = '请输入批注内容，或粘贴/添加至少 1 张参考图。';
       this.renderComposerError();
       return;
     }
@@ -617,7 +641,7 @@ export class ArsOverlayApp {
     } catch (err) {
       this.submitting = false;
       this.composerError =
-        err instanceof Error ? err.message : 'Failed to save remark. Is ARS server running?';
+        err instanceof Error ? err.message : '保存批注失败，请确认 ARS 服务是否正在运行。';
       this.renderComposerError();
       this.renderComposerFooter();
     }
@@ -700,7 +724,7 @@ export class ArsOverlayApp {
         payload: { remarkId },
       });
     } catch (err) {
-      this.detailError = err instanceof Error ? err.message : 'Failed to update status.';
+      this.detailError = err instanceof Error ? err.message : '更新状态失败。';
     } finally {
       this.detailBusy = false;
       this.renderDetailCard();
@@ -730,7 +754,7 @@ export class ArsOverlayApp {
         payload: { remarkId },
       });
     } catch (err) {
-      this.detailError = err instanceof Error ? err.message : 'Failed to delete remark.';
+      this.detailError = err instanceof Error ? err.message : '删除批注失败。';
     } finally {
       this.detailBusy = false;
       this.renderDetailCard();
@@ -796,7 +820,7 @@ export class ArsOverlayApp {
         .filter(Boolean)
         .join(' ');
       badge.textContent = String(remark.seqNo);
-      badge.title = `#${remark.seqNo} [${remark.category}] ${remark.content || '(Image attachment)'}`;
+      badge.title = `#${remark.seqNo} [${getCategoryLabel(remark.category)}] ${remark.content || '(图片附件)'}`;
       badge.addEventListener('click', (e) => {
         e.stopPropagation();
         const nextId = this.activeRemarkId === remark.id ? null : remark.id;
@@ -876,7 +900,7 @@ export class ArsOverlayApp {
 
     const hint = document.createElement('div');
     hint.className = 'ars-region-hint';
-    hint.textContent = 'Drag to select region · Esc to cancel';
+    hint.textContent = '拖拽框选区域 · 按 Esc 取消';
     backdrop.appendChild(hint);
 
     const marquee = document.createElement('div');
@@ -933,7 +957,7 @@ export class ArsOverlayApp {
 
       const anchor = createWebRegionAnchor({ left, top, width, height });
       const previewLabel =
-        anchor.sectionTitle || anchor.selector || `${Math.round(width)}×${Math.round(height)} region`;
+        anchor.sectionTitle || anchor.selector || `${Math.round(width)}×${Math.round(height)} 区域`;
       this.openComposer({ anchor, previewLabel });
     });
 
@@ -970,11 +994,14 @@ export class ArsOverlayApp {
     const titleRow = document.createElement('div');
     titleRow.className = 'ars-card-title-row';
 
+    const dot = document.createElement('span');
+    dot.className = 'ars-popover-dot';
+
     const kindChip = document.createElement('span');
-    kindChip.className = 'ars-chip ars-chip-blue';
+    kindChip.className = 'ars-chip';
     kindChip.textContent =
       this.draft.anchor.kind === 'web-region'
-        ? 'Region'
+        ? '框选区域'
         : `<${this.draft.anchor.tagName ?? 'element'}>`;
 
     const subLabel = document.createElement('span');
@@ -982,12 +1009,12 @@ export class ArsOverlayApp {
     subLabel.textContent = this.draft.previewLabel;
     subLabel.title = this.draft.previewLabel;
 
-    titleRow.append(kindChip, subLabel);
+    titleRow.append(dot, kindChip, subLabel);
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'ars-icon-btn';
-    closeBtn.setAttribute('aria-label', 'Close composer');
+    closeBtn.setAttribute('aria-label', '关闭批注编辑器');
     closeBtn.appendChild(createSvgIcon(ICONS.close, 15));
     closeBtn.addEventListener('click', () => this.closeComposer());
 
@@ -995,6 +1022,11 @@ export class ArsOverlayApp {
     card.appendChild(header);
 
     // Category Pills
+    const catLabel = document.createElement('span');
+    catLabel.className = 'ars-section-label';
+    catLabel.textContent = '分类';
+    card.appendChild(catLabel);
+
     const catRow = document.createElement('div');
     catRow.className = 'ars-pill-row';
     catRow.setAttribute('data-role', 'categories');
@@ -1013,6 +1045,11 @@ export class ArsOverlayApp {
     card.appendChild(catRow);
 
     // Severity Pills
+    const sevLabel = document.createElement('span');
+    sevLabel.className = 'ars-section-label';
+    sevLabel.textContent = '优先级';
+    card.appendChild(sevLabel);
+
     const sevRow = document.createElement('div');
     sevRow.className = 'ars-pill-row';
     sevRow.setAttribute('data-role', 'severities');
@@ -1039,7 +1076,7 @@ export class ArsOverlayApp {
     const textarea = document.createElement('textarea');
     textarea.className = 'ars-textarea';
     textarea.rows = 3;
-    textarea.placeholder = 'Describe what needs fixing (or paste ⌘V / drop reference image)…';
+    textarea.placeholder = '描述需要修改的内容（支持 ⌘V 粘贴或拖入参考图）…';
     textarea.value = this.draftContent;
     textarea.addEventListener('input', () => {
       this.draftContent = textarea.value;
@@ -1075,7 +1112,7 @@ export class ArsOverlayApp {
     dzHead.className = 'ars-dropzone-head';
     const dzHint = document.createElement('span');
     dzHint.className = 'ars-dropzone-hint';
-    dzHint.textContent = `Reference images (⌘V, drop, or pick · max ${MAX_ATTACHMENTS_PER_REMARK})`;
+    dzHint.textContent = `支持 ⌘V 粘贴 / 拖入参考图（最多 ${MAX_ATTACHMENTS_PER_REMARK} 张）`;
 
     const fileInput = document.createElement('input');
     fileInput.type = 'file';
@@ -1094,7 +1131,7 @@ export class ArsOverlayApp {
     pickBtn.className = 'ars-btn-outline';
     pickBtn.appendChild(createSvgIcon(ICONS.image, 13));
     const pickText = document.createElement('span');
-    pickText.textContent = 'Add image';
+    pickText.textContent = '添加图片';
     pickBtn.appendChild(pickText);
     pickBtn.addEventListener('click', () => fileInput.click());
 
@@ -1176,7 +1213,7 @@ export class ArsOverlayApp {
       const removeBtn = document.createElement('button');
       removeBtn.type = 'button';
       removeBtn.className = 'ars-thumb-remove';
-      removeBtn.setAttribute('aria-label', 'Remove image');
+      removeBtn.setAttribute('aria-label', '移除图片');
       removeBtn.appendChild(createSvgIcon(ICONS.close, 10));
       removeBtn.addEventListener('click', () => {
         this.draftImages = this.draftImages.filter((entry) => entry.id !== img.id);
@@ -1208,7 +1245,7 @@ export class ArsOverlayApp {
 
     const kbdHint = document.createElement('span');
     kbdHint.className = 'ars-kbd-hint';
-    kbdHint.textContent = '⌘+Enter to submit';
+    kbdHint.textContent = '⌘+Enter 提交';
 
     const actions = document.createElement('div');
     actions.className = 'ars-actions';
@@ -1216,14 +1253,14 @@ export class ArsOverlayApp {
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'ars-btn-outline';
-    cancelBtn.textContent = 'Cancel';
+    cancelBtn.textContent = '取消';
     cancelBtn.disabled = this.submitting;
     cancelBtn.addEventListener('click', () => this.closeComposer());
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'button';
     submitBtn.className = 'ars-btn-primary';
-    submitBtn.textContent = this.submitting ? 'Saving…' : 'Save Remark';
+    submitBtn.textContent = this.submitting ? '保存中…' : '提交批注';
     submitBtn.disabled = this.submitting;
     submitBtn.addEventListener('click', () => void this.submitDraft());
 
@@ -1248,26 +1285,23 @@ export class ArsOverlayApp {
     titleRow.className = 'ars-card-title-row';
 
     const seqChip = document.createElement('span');
-    seqChip.className = `ars-chip ars-mono ${statusChipClass(remark.status)}`;
+    seqChip.className = 'ars-chip-seq ars-mono';
     seqChip.textContent = `#${remark.seqNo}`;
 
     const catChip = document.createElement('span');
-    catChip.className = 'ars-chip ars-chip-zinc';
-    catChip.textContent = remark.category;
+    catChip.className = 'ars-chip';
+    catChip.textContent = getCategoryLabel(remark.category);
 
     const sevChip = document.createElement('span');
-    sevChip.className =
-      remark.severity === 'blocker'
-        ? 'ars-chip ars-chip-red'
-        : 'ars-chip ars-chip-zinc';
-    sevChip.textContent = remark.severity;
+    sevChip.className = `ars-chip ${severityChipClass(remark.severity)}`;
+    sevChip.textContent = getSeverityLabel(remark.severity);
 
     titleRow.append(seqChip, catChip, sevChip);
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'ars-icon-btn';
-    closeBtn.setAttribute('aria-label', 'Close detail');
+    closeBtn.setAttribute('aria-label', '关闭详情');
     closeBtn.appendChild(createSvgIcon(ICONS.close, 15));
     closeBtn.addEventListener('click', () => {
       this.activeRemarkId = null;
@@ -1332,7 +1366,7 @@ export class ArsOverlayApp {
       replyBox.className = 'ars-agent-reply';
       const replyTitle = document.createElement('div');
       replyTitle.className = 'ars-agent-reply-title';
-      replyTitle.textContent = 'Agent Resolution Note';
+      replyTitle.textContent = 'Agent 修复回执';
       const replyBody = document.createElement('div');
       replyBody.textContent = remark.agentReply;
       replyBox.append(replyTitle, replyBody);
@@ -1351,8 +1385,11 @@ export class ArsOverlayApp {
     footer.className = 'ars-card-footer';
 
     const statusText = document.createElement('span');
-    statusText.className = 'ars-sublabel';
-    statusText.textContent = `Status: ${remark.status}`;
+    statusText.className =
+      remark.status === 'resolved'
+        ? 'ars-status-text is-resolved'
+        : 'ars-status-text';
+    statusText.textContent = getStatusLabel(remark.status);
 
     const actions = document.createElement('div');
     actions.className = 'ars-actions';
@@ -1364,7 +1401,7 @@ export class ArsOverlayApp {
       resolveBtn.disabled = this.detailBusy;
       resolveBtn.appendChild(createSvgIcon(ICONS.check, 13));
       const lbl = document.createElement('span');
-      lbl.textContent = 'Resolve';
+      lbl.textContent = '标记已解决';
       resolveBtn.appendChild(lbl);
       resolveBtn.addEventListener('click', () =>
         void this.handleUpdateStatus(remark.id, 'resolved'),
@@ -1377,7 +1414,7 @@ export class ArsOverlayApp {
       reopenBtn.disabled = this.detailBusy;
       reopenBtn.appendChild(createSvgIcon(ICONS.rotateCcw, 13));
       const lbl = document.createElement('span');
-      lbl.textContent = 'Reopen';
+      lbl.textContent = '重新打开';
       reopenBtn.appendChild(lbl);
       reopenBtn.addEventListener('click', () =>
         void this.handleUpdateStatus(remark.id, 'open'),
@@ -1391,7 +1428,7 @@ export class ArsOverlayApp {
     delBtn.disabled = this.detailBusy;
     delBtn.appendChild(createSvgIcon(ICONS.trash, 13));
     const delLbl = document.createElement('span');
-    delLbl.textContent = this.deleteConfirmId === remark.id ? 'Confirm?' : 'Delete';
+    delLbl.textContent = this.deleteConfirmId === remark.id ? '确认删除？' : '删除';
     delBtn.appendChild(delLbl);
     delBtn.addEventListener('click', () => void this.handleDeleteRemark(remark.id));
     actions.appendChild(delBtn);
@@ -1416,8 +1453,8 @@ export class ArsOverlayApp {
     titleRow.className = 'ars-card-title-row';
 
     const title = document.createElement('span');
-    title.style.fontWeight = '600';
-    title.textContent = `Page Remarks (${this.getRouteRemarks().length})`;
+    title.style.fontWeight = '700';
+    title.textContent = `批注清单 (${this.getRouteRemarks().length})`;
 
     const routePill = document.createElement('span');
     routePill.className = 'ars-chip ars-chip-zinc ars-mono';
@@ -1427,7 +1464,7 @@ export class ArsOverlayApp {
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'ars-icon-btn';
-    closeBtn.setAttribute('aria-label', 'Close remarks list');
+    closeBtn.setAttribute('aria-label', '关闭批注清单');
     closeBtn.appendChild(createSvgIcon(ICONS.close, 15));
     closeBtn.addEventListener('click', () => {
       this.drawerOpen = false;
@@ -1443,7 +1480,7 @@ export class ArsOverlayApp {
       const empty = document.createElement('div');
       empty.className = 'ars-sublabel';
       empty.style.padding = '12px 0';
-      empty.textContent = 'No remarks on this route yet. Press C or R to annotate.';
+      empty.textContent = '当前路由暂无批注，按 C 点选元素或按 R 框选区域。';
       card.appendChild(empty);
     } else {
       const list = document.createElement('div');
@@ -1451,25 +1488,34 @@ export class ArsOverlayApp {
       for (const remark of routeRemarks) {
         const item = document.createElement('button');
         item.type = 'button';
-        item.className =
-          this.activeRemarkId === remark.id
-            ? 'ars-drawer-item is-selected'
-            : 'ars-drawer-item';
+        item.className = [
+          'ars-drawer-item',
+          this.activeRemarkId === remark.id ? 'is-selected' : '',
+          remark.status === 'resolved' ? 'is-resolved' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
 
         const meta = document.createElement('div');
         meta.className = 'ars-card-title-row';
         const seq = document.createElement('span');
-        seq.className = `ars-chip ars-mono ${statusChipClass(remark.status)}`;
+        seq.className = 'ars-chip-seq ars-mono';
         seq.textContent = `#${remark.seqNo}`;
         const cat = document.createElement('span');
-        cat.className = 'ars-chip ars-chip-zinc';
-        cat.textContent = remark.category;
-        meta.append(seq, cat);
+        cat.className = 'ars-chip';
+        cat.textContent = getCategoryLabel(remark.category);
+        const sev = document.createElement('span');
+        sev.className = `ars-chip ${severityChipClass(remark.severity)}`;
+        sev.textContent = getSeverityLabel(remark.severity);
+        const status = document.createElement('span');
+        status.className = `ars-chip ${statusChipClass(remark.status)}`;
+        status.textContent = getStatusLabel(remark.status);
+        meta.append(seq, cat, sev, status);
 
         const text = document.createElement('div');
         text.className = 'ars-drawer-text';
         text.textContent =
-          remark.content || `[${remark.attachments.length} reference image(s)]`;
+          remark.content || `[${remark.attachments.length} 张参考图]`;
 
         item.append(meta, text);
         item.addEventListener('click', () => {
@@ -1494,7 +1540,7 @@ export class ArsOverlayApp {
       const expandBtn = document.createElement('button');
       expandBtn.type = 'button';
       expandBtn.className = 'ars-tb-btn';
-      expandBtn.title = 'Expand ARS Toolbar';
+      expandBtn.title = '展开 ARS 工具栏';
       expandBtn.appendChild(createSvgIcon(ICONS.chevronLeft, 14));
       const dot = document.createElement('span');
       dot.className = 'ars-brand-dot';
@@ -1536,11 +1582,11 @@ export class ArsOverlayApp {
     const pickBtn = document.createElement('button');
     pickBtn.type = 'button';
     pickBtn.className = this.mode === 'element' ? 'ars-tb-btn is-active' : 'ars-tb-btn';
-    pickBtn.title = 'Pick element (C)';
+    pickBtn.title = '点选元素 (C)';
     pickBtn.appendChild(createSvgIcon(ICONS.crosshair, 14));
     if (!this.config.embedded) {
       const lbl = document.createElement('span');
-      lbl.textContent = 'Element';
+      lbl.textContent = '点选元素';
       pickBtn.appendChild(lbl);
     }
     const pickKbd = document.createElement('span');
@@ -1556,11 +1602,11 @@ export class ArsOverlayApp {
     const regionBtn = document.createElement('button');
     regionBtn.type = 'button';
     regionBtn.className = this.mode === 'region' ? 'ars-tb-btn is-active' : 'ars-tb-btn';
-    regionBtn.title = 'Drag region (R)';
+    regionBtn.title = '框选区域 (R)';
     regionBtn.appendChild(createSvgIcon(ICONS.region, 14));
     if (!this.config.embedded) {
       const lbl = document.createElement('span');
-      lbl.textContent = 'Region';
+      lbl.textContent = '框选区域';
       regionBtn.appendChild(lbl);
     }
     const regionKbd = document.createElement('span');
@@ -1576,7 +1622,7 @@ export class ArsOverlayApp {
     const pinsBtn = document.createElement('button');
     pinsBtn.type = 'button';
     pinsBtn.className = this.showPins ? 'ars-tb-btn is-active' : 'ars-tb-btn';
-    pinsBtn.title = 'Toggle pins (H)';
+    pinsBtn.title = '显隐钉标 (H)';
     pinsBtn.appendChild(createSvgIcon(this.showPins ? ICONS.eye : ICONS.eyeOff, 14));
     const openCount = this.getRouteRemarks().filter((r) => r.status === 'open').length;
     if (openCount > 0) {
@@ -1600,7 +1646,7 @@ export class ArsOverlayApp {
       const listBtn = document.createElement('button');
       listBtn.type = 'button';
       listBtn.className = this.drawerOpen ? 'ars-tb-btn is-active' : 'ars-tb-btn';
-      listBtn.title = 'Remarks on this route';
+      listBtn.title = '当前路由批注清单';
       listBtn.appendChild(createSvgIcon(ICONS.list, 14));
       const routeTotal = this.getRouteRemarks().length;
       const listCount = document.createElement('span');
@@ -1618,7 +1664,7 @@ export class ArsOverlayApp {
       const refreshBtn = document.createElement('button');
       refreshBtn.type = 'button';
       refreshBtn.className = 'ars-tb-btn';
-      refreshBtn.title = 'Refresh remarks';
+      refreshBtn.title = '刷新批注';
       refreshBtn.appendChild(createSvgIcon(ICONS.refresh, 14));
       refreshBtn.addEventListener('click', () => void this.refreshRemarks());
       bar.appendChild(refreshBtn);
@@ -1627,7 +1673,7 @@ export class ArsOverlayApp {
     const collapseBtn = document.createElement('button');
     collapseBtn.type = 'button';
     collapseBtn.className = 'ars-tb-btn';
-    collapseBtn.title = 'Minimize toolbar';
+    collapseBtn.title = '收起工具栏';
     collapseBtn.appendChild(createSvgIcon(ICONS.chevronRight, 14));
     collapseBtn.addEventListener('click', () => {
       this.collapsed = true;
@@ -1653,12 +1699,12 @@ export class ArsOverlayApp {
 
     const img = document.createElement('img');
     img.src = this.lightboxUrl;
-    img.alt = 'Attachment preview';
+    img.alt = '附件预览';
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'ars-lightbox-close';
-    closeBtn.setAttribute('aria-label', 'Close preview');
+    closeBtn.setAttribute('aria-label', '关闭预览');
     closeBtn.appendChild(createSvgIcon(ICONS.close, 16));
     closeBtn.addEventListener('click', () => {
       this.lightboxUrl = null;

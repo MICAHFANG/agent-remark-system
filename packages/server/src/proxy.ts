@@ -129,19 +129,19 @@ export function renderProxyErrorPage(params: {
   detail?: string;
 }): string {
   const targetBlock = params.targetUrl
-    ? `<p class="target">Target URL: <code>${escapeHtml(params.targetUrl)}</code></p>`
-    : `<p class="target">No target URL is currently configured.</p>`;
+    ? `<p class="target">目标地址：<code>${escapeHtml(params.targetUrl)}</code></p>`
+    : `<p class="target">当前尚未配置目标开发服务器地址。</p>`;
 
   const detailBlock = params.detail
     ? `<pre class="detail">${escapeHtml(params.detail)}</pre>`
     : '';
 
   return `<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(params.title)} — ARS Proxy</title>
+  <title>${escapeHtml(params.title)} — ARS 本地代理</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -151,87 +151,100 @@ export function renderProxyErrorPage(params: {
       display: grid;
       place-items: center;
       padding: 24px;
-      background: #0d0f12;
-      color: #e6e8ec;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #101010;
+      background-image: radial-gradient(#222222 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: #f5f5f5;
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
     .card {
       width: 100%;
-      max-width: 520px;
-      background: #161a20;
-      border: 1px solid #2a303b;
-      border-radius: 12px;
-      padding: 24px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      max-width: 500px;
+      background: #111111;
+      border: 1px solid #555555;
+      border-radius: 10px;
+      padding: 22px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
     }
     .badge {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: #fca5a5;
-      background: rgba(239, 68, 68, 0.14);
-      border: 1px solid rgba(239, 68, 68, 0.35);
-      border-radius: 999px;
-      padding: 3px 10px;
+      color: #f3b2b2;
+      background: #252525;
+      border: 1px solid #b85c5c;
+      border-radius: 3px;
+      padding: 2px 8px;
       margin-bottom: 12px;
     }
     h1 {
       margin: 0 0 8px;
-      font-size: 18px;
-      font-weight: 600;
-      color: #f8fafc;
+      font-size: 16px;
+      font-weight: 700;
+      color: #f5f5f5;
     }
     p {
       margin: 0 0 12px;
-      font-size: 14px;
+      font-size: 13px;
       line-height: 1.55;
-      color: #a3adbc;
+      color: #888888;
     }
     .target code {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
-      color: #e2e8f0;
-      background: #0d1015;
+      color: #f5f5f5;
+      background: #050505;
       padding: 2px 6px;
       border-radius: 4px;
-      border: 1px solid #262c36;
+      border: 1px solid #333333;
     }
     .detail {
       margin: 0 0 16px;
       padding: 10px 12px;
-      border-radius: 8px;
-      background: #0d1015;
-      border: 1px solid #262c36;
-      color: #cbd5e1;
+      border-radius: 4px;
+      background: #050505;
+      border: 1px solid #333333;
+      color: #888888;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
       white-space: pre-wrap;
       word-break: break-word;
     }
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-top: 4px;
+    }
     button {
       appearance: none;
-      border: 1px solid #3b82f6;
-      background: #2563eb;
-      color: #fff;
-      font-size: 13px;
-      font-weight: 500;
-      padding: 8px 14px;
-      border-radius: 8px;
+      border: 1px solid #f5f5f5;
+      background: #050505;
+      color: #f5f5f5;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 3px;
       cursor: pointer;
+      transition: background 140ms ease;
     }
-    button:hover { background: #1d4ed8; }
+    button:hover { background: #252525; }
   </style>
 </head>
 <body>
   <main class="card">
-    <span class="badge">502 Bad Gateway</span>
+    <span class="badge">502 代理异常</span>
     <h1>${escapeHtml(params.title)}</h1>
     <p>${escapeHtml(params.message)}</p>
     ${targetBlock}
     ${detailBlock}
-    <button type="button" onclick="window.location.reload()">Retry</button>
+    <div class="actions">
+      <button type="button" onclick="window.location.reload()">重试连接</button>
+    </div>
   </main>
 </body>
 </html>`;
@@ -382,9 +395,9 @@ export function createProxyServer(
   const server = http.createServer((req, res) => {
     if (!activeTargetUrl) {
       sendProxyErrorHtml(res, {
-        title: 'Target URL Not Configured',
+        title: '未配置目标站点地址',
         message:
-          'Configure a target dev server URL in the ARS Workbench top bar or start with `ars serve --target http://localhost:3000`.',
+          '请在 ARS 批注工作台顶部地址栏配置目标开发服务器地址，或使用 `ars serve --target http://localhost:3000` 启动服务。',
         targetUrl: null,
       });
       return;
@@ -395,8 +408,8 @@ export function createProxyServer(
       target = new URL(activeTargetUrl);
     } catch {
       sendProxyErrorHtml(res, {
-        title: 'Invalid Target URL',
-        message: 'The configured target URL is malformed.',
+        title: '目标站点地址格式无效',
+        message: '当前配置的目标 URL 格式不正确，请检查协议与端口后重试。',
         targetUrl: activeTargetUrl,
       });
       return;
@@ -516,8 +529,8 @@ export function createProxyServer(
 
       proxyRes.on('error', (err) => {
         sendProxyErrorHtml(res, {
-          title: 'Upstream Stream Error',
-          message: 'Lost connection while reading HTML response from target server.',
+          title: '上游响应流中断',
+          message: '读取目标服务器返回的 HTML 响应时连接意外中断。',
           targetUrl: activeTargetUrl,
           detail: err.message,
         });
@@ -526,16 +539,16 @@ export function createProxyServer(
 
     proxyReq.on('timeout', () => {
       proxyReq.destroy(
-        new Error(`Upstream request timed out after ${timeoutMs}ms`),
+        new Error(`上游请求超时（${timeoutMs}ms）`),
       );
     });
 
     proxyReq.on('error', (err: NodeJS.ErrnoException) => {
       const code = err.code ? ` (${err.code})` : '';
       sendProxyErrorHtml(res, {
-        title: 'Target Server Unreachable',
+        title: '无法连接目标开发服务器',
         message:
-          'ARS proxy could not connect to the target dev server. Make sure your app server is running and listening on the configured URL.',
+          'ARS 代理无法连接到目标开发服务器，请确认应用已启动并正在监听所配置的地址与端口。',
         targetUrl: activeTargetUrl,
         detail: `${err.message}${code}`,
       });

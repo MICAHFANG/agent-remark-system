@@ -76,7 +76,7 @@ export function App() {
   const [selection, setSelection] = useState<StageSelection>({ kind: 'web' });
   const [annotationMode, setAnnotationMode] = useState<AnnotationMode>('off');
   const [showPins, setShowPins] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<RemarkStatusFilter>('open');
+  const [statusFilter, setStatusFilter] = useState<RemarkStatusFilter>('all');
   const [scope, setScope] = useState<SidebarScope>('current');
   const [selectedRemarkId, setSelectedRemarkId] = useState<string | null>(null);
   const [imageFocusRequest, setImageFocusRequest] = useState<{
@@ -104,10 +104,10 @@ export function App() {
   const pushToast = useCallback(
     (variant: ToastItem['variant'], message: string) => {
       const id = crypto.randomUUID();
-      setToasts((prev) => [...prev.slice(-3), { id, variant, message }]);
+      setToasts((prev) => [...prev.slice(-2), { id, variant, message }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, 3600);
+      }, 3000);
     },
     [],
   );
@@ -130,7 +130,7 @@ export function App() {
     } catch (err) {
       setRemarksState({
         status: 'error',
-        message: err instanceof Error ? err.message : '加载批注列表失败',
+        message: err instanceof Error ? err.message : '加载批注清单失败',
       });
     }
   }, []);
@@ -175,7 +175,7 @@ export function App() {
   );
 
   const activeTargetId = useMemo(() => {
-    if (selection.kind === 'image') return selection.targetId;
+    if (selection.kind === 'image') return selection.targetId || null;
     return targets.find((t) => t.kind === 'web')?.id ?? null;
   }, [selection, targets]);
 
@@ -208,9 +208,10 @@ export function App() {
           payload: { visible: next },
         });
       }
+      pushToast('info', next ? '已显示画布钉标' : '已隐藏画布钉标');
       return next;
     });
-  }, [postToOverlay, selection.kind]);
+  }, [postToOverlay, pushToast, selection.kind]);
 
   // Global keyboard shortcuts: C (element/point), R (region), H (toggle pins), Esc (browse)
   useEffect(() => {
@@ -222,16 +223,27 @@ export function App() {
       const key = event.key.toLowerCase();
       if (key === 'c') {
         event.preventDefault();
-        handleChangeMode(annotationMode === 'element' ? 'off' : 'element');
+        const nextMode = annotationMode === 'element' ? 'off' : 'element';
+        handleChangeMode(nextMode);
+        pushToast(
+          'info',
+          nextMode === 'element' ? '已切换：点选元素' : '已切换：浏览模式',
+        );
       } else if (key === 'r') {
         event.preventDefault();
-        handleChangeMode(annotationMode === 'region' ? 'off' : 'region');
+        const nextMode = annotationMode === 'region' ? 'off' : 'region';
+        handleChangeMode(nextMode);
+        pushToast(
+          'info',
+          nextMode === 'region' ? '已切换：框选区域' : '已切换：浏览模式',
+        );
       } else if (key === 'h') {
         event.preventDefault();
         handleTogglePins();
       } else if (key === 'escape' && annotationMode !== 'off') {
         event.preventDefault();
         handleChangeMode('off');
+        pushToast('info', '已切换：浏览模式');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -242,6 +254,7 @@ export function App() {
     handleChangeMode,
     handleTogglePins,
     lightboxImage,
+    pushToast,
     uploadModalOpen,
   ]);
 
@@ -286,13 +299,18 @@ export function App() {
           break;
         }
         case 'ars:remarks-changed': {
-          void Promise.all([refreshRemarks(), getHealth().then((h) => {
-            setBootState((prev) =>
-              prev.status === 'ready'
-                ? { status: 'ready', data: { ...prev.data, health: h } }
-                : prev,
-            );
-          }).catch(() => undefined)]);
+          void Promise.all([
+            refreshRemarks(),
+            getHealth()
+              .then((h) => {
+                setBootState((prev) =>
+                  prev.status === 'ready'
+                    ? { status: 'ready', data: { ...prev.data, health: h } }
+                    : prev,
+                );
+              })
+              .catch(() => undefined),
+          ]);
           break;
         }
         case 'ars:select-remark': {
@@ -333,9 +351,9 @@ export function App() {
         const res = await uploadImageTarget({ kind: 'file', file, title });
         await refreshWorkspace();
         setSelection({ kind: 'image', targetId: res.target.id });
-        pushToast('success', `已创建图片画布「${res.target.title}」`);
+        pushToast('success', `已创建设计图画布「${res.target.title}」`);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : '图片上传失败';
+        const msg = err instanceof Error ? err.message : '设计图上传失败';
         pushToast('error', msg);
         throw err;
       }
@@ -350,11 +368,11 @@ export function App() {
         setSelection({ kind: 'web' });
       }
       await refreshWorkspace();
-      pushToast('info', `已删除画布「${target.title}」`);
+      pushToast('info', `已删除设计图「${target.title}」`);
     } catch (err) {
       pushToast(
         'error',
-        err instanceof Error ? err.message : '删除画布失败',
+        err instanceof Error ? err.message : '删除设计图失败',
       );
     }
   };
@@ -399,11 +417,15 @@ export function App() {
     try {
       await updateRemark(remark.id, { status: nextStatus });
       await refreshRemarks();
-      postToOverlay({ source: 'ars-workbench', type: 'ars:refresh', payload: {} });
+      postToOverlay({
+        source: 'ars-workbench',
+        type: 'ars:refresh',
+        payload: {},
+      });
       pushToast(
         'success',
         nextStatus === 'resolved'
-          ? `批注 #${remark.seqNo} 已验收通过`
+          ? `批注 #${remark.seqNo} 已标记为解决`
           : nextStatus === 'open'
             ? `批注 #${remark.seqNo} 已重新打开`
             : `批注 #${remark.seqNo} 已更新为处理中`,
@@ -430,7 +452,11 @@ export function App() {
         setSelectedRemarkId(null);
       }
       await refreshRemarks();
-      postToOverlay({ source: 'ars-workbench', type: 'ars:refresh', payload: {} });
+      postToOverlay({
+        source: 'ars-workbench',
+        type: 'ars:refresh',
+        payload: {},
+      });
       pushToast('info', `已删除批注 #${remark.seqNo}`);
     } catch (err) {
       pushToast(
@@ -446,13 +472,15 @@ export function App() {
     }
   };
 
-  const handleCopyForAgent = async (mode: 'bundle' | 'command' | 'markdown') => {
+  const handleCopyForAgent = async (
+    mode: 'bundle' | 'command' | 'markdown',
+  ) => {
     try {
       if (mode === 'command') {
         const cmd =
           '请处理当前项目的 ARS 批注：\n1. 运行 `ars pull --status open --format md` 获取完整批注与参考图绝对路径\n2. 使用 read_file 查看参考图并完成代码修复\n3. 修复后运行 `ars resolve <seq_no...> --note "<修复说明>"` 回写状态';
         await navigator.clipboard.writeText(cmd);
-        pushToast('success', '已复制 Agent CLI 拉取指令');
+        pushToast('success', '已复制 Agent 拉取指令');
         return;
       }
 
@@ -466,11 +494,14 @@ export function App() {
       const openCount = payload?.count ?? counts.open;
       const text =
         openCount === 0
-          ? '当前没有待处理（open）的 ARS 批注。如需全量核对可运行 `ars pull --status all`。'
+          ? '当前没有待处理的 ARS 批注。如需全量核对可运行 `ars pull --status all`。'
           : `请根据以下 ${openCount} 条 ARS 可视化批注修改代码（如需最新附件路径请运行 \`ars pull --status open\`，若有参考图请使用 \`read_file\` 查看附件绝对路径，修复后执行 \`ars resolve <seq_no...> --note "<修复说明>"\`）：\n\n${markdown}`;
 
       await navigator.clipboard.writeText(text);
-      pushToast('success', `已复制 ${openCount} 条批注与 Agent 执行指令`);
+      pushToast(
+        'success',
+        `已复制 ${openCount} 条结构化批注与定位信息，可直接粘贴给 Agent`,
+      );
     } catch (err) {
       pushToast(
         'error',
@@ -479,35 +510,38 @@ export function App() {
     }
   };
 
-  // Boot Loading & Boot Error States
+  // Boot Loading State
   if (bootState.status === 'loading') {
     return (
-      <div className="h-screen w-screen bg-[#0B0D12] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3 text-zinc-300">
-          <Loader2 className="w-7 h-7 animate-spin text-indigo-400" />
-          <p className="text-xs font-medium">正在连接 ARS 工作台...</p>
+      <div className="h-screen w-screen bg-[#101010] ars-canvas-grid flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3 px-6 py-5 rounded-[10px] bg-[#111111] border border-[#333333] text-[#f5f5f5]">
+          <Loader2 className="w-6 h-6 animate-spin text-[#888888]" />
+          <p className="text-[12px] font-medium text-[#f5f5f5]">
+            正在连接 ARS 批注工作台...
+          </p>
         </div>
       </div>
     );
   }
 
+  // Boot Error State
   if (bootState.status === 'error') {
     return (
-      <div className="h-screen w-screen bg-[#0B0D12] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl border border-rose-500/30 bg-[#141720] p-6 text-center space-y-4">
-          <AlertTriangle className="w-9 h-9 text-rose-400 mx-auto" />
-          <div className="space-y-1">
-            <h1 className="text-sm font-semibold text-zinc-100">
+      <div className="h-screen w-screen bg-[#101010] ars-canvas-grid flex items-center justify-center p-6">
+        <div className="max-w-[420px] w-full rounded-[10px] border border-[#b85c5c] bg-[#111111] p-6 text-center space-y-4">
+          <AlertTriangle className="w-8 h-8 text-[#f3b2b2] mx-auto" />
+          <div className="space-y-1.5">
+            <h1 className="text-[14px] font-bold text-[#f5f5f5]">
               工作台初始化失败
             </h1>
-            <p className="text-xs text-zinc-400 leading-relaxed">
+            <p className="text-[12px] text-[#888888] leading-[1.55]">
               {bootState.message}
             </p>
           </div>
           <button
             type="button"
             onClick={() => void refreshWorkspace()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors"
+            className="ars-btn-primary mx-auto"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>重试连接</span>
@@ -523,7 +557,7 @@ export function App() {
       : `http://localhost:${health?.serverPort ?? 4321}`;
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0B0D12] text-zinc-100">
+    <div className="ars-workbench">
       <TopCommandBar
         health={health}
         targets={targets}
@@ -547,7 +581,7 @@ export function App() {
         openCount={counts.open}
       />
 
-      <main className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+      <div className="ars-workspace-body">
         {selection.kind === 'web' ? (
           <WebStage
             iframeRef={iframeRef}
@@ -568,6 +602,7 @@ export function App() {
                 type: 'ars:refresh',
                 payload: {},
               });
+              pushToast('info', '正在刷新本地预览');
             }}
             onIframeLoad={() => {
               setProxyReachable((prev) =>
@@ -595,6 +630,7 @@ export function App() {
             onUploadNewImageTarget={async (file) => {
               await handleUploadImageFile(file);
             }}
+            onDeleteTarget={(t) => void handleDeleteImageTarget(t)}
             onNotify={pushToast}
           />
         )}
@@ -605,7 +641,15 @@ export function App() {
           statusFilter={statusFilter}
           onChangeStatusFilter={setStatusFilter}
           scope={scope}
-          onChangeScope={setScope}
+          onChangeScope={(nextScope) => {
+            setScope(nextScope);
+            pushToast(
+              'info',
+              nextScope === 'current'
+                ? '仅显示当前产物批注'
+                : '显示工作区全部批注',
+            );
+          }}
           activeTargetId={activeTargetId}
           selectedRemarkId={selectedRemarkId}
           busyRemarkIds={busyRemarkIds}
@@ -617,7 +661,7 @@ export function App() {
           onOpenLightbox={setLightboxImage}
           onRetry={() => void refreshRemarks()}
         />
-      </main>
+      </div>
 
       <LightboxModal
         image={lightboxImage}
@@ -640,4 +684,5 @@ export function App() {
     </div>
   );
 }
+
 export default App;

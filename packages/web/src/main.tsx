@@ -5,7 +5,7 @@ import './index.css';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {
-  throw new Error('Root element #root not found');
+  throw new Error('未找到挂载根节点 #root');
 }
 
 createRoot(rootEl).render(

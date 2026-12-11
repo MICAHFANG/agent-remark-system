@@ -62,23 +62,30 @@ export const REMARK_CATEGORIES: readonly {
   value: RemarkCategory;
   label: string;
 }[] = [
-  { value: 'visual', label: 'Visual' },
-  { value: 'layout', label: 'Layout' },
-  { value: 'copy', label: 'Copy' },
-  { value: 'interaction', label: 'Interaction' },
-  { value: 'motion', label: 'Motion' },
-  { value: 'bug', label: 'Bug' },
-  { value: 'other', label: 'Other' },
+  { value: 'layout', label: '布局' },
+  { value: 'visual', label: '视觉' },
+  { value: 'copy', label: '文案' },
+  { value: 'motion', label: '动效' },
+  { value: 'interaction', label: '交互' },
+  { value: 'bug', label: '缺陷' },
+  { value: 'other', label: '其他' },
 ] as const;
 
 export const REMARK_SEVERITIES: readonly {
   value: RemarkSeverity;
   label: string;
 }[] = [
-  { value: 'blocker', label: 'Blocker' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'nit', label: 'Nit' },
+  { value: 'blocker', label: '阻塞' },
+  { value: 'normal', label: '常规' },
+  { value: 'nit', label: '微调' },
 ] as const;
+
+export const REMARK_STATUS_LABELS: Record<RemarkStatus, string> = {
+  open: '待处理',
+  in_progress: '处理中',
+  resolved: '已解决',
+  dismissed: '已忽略',
+};
 
 export type OverlayMode = 'off' | 'element' | 'region';
 

@@ -99,7 +99,7 @@ describe('mountArsOverlay Shadow DOM integration', () => {
     // Activate element mode via keyboard shortcut 'c'
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
     const shadow = host!.shadowRoot!;
-    const pickBtn = shadow.querySelector('button[title="Pick element (C)"]');
+    const pickBtn = shadow.querySelector('button[title="点选元素 (C)"]');
     expect(pickBtn?.classList.contains('is-active')).toBe(true);
 
     // Mock elementFromPoint to return host button
@@ -155,7 +155,7 @@ describe('mountArsOverlay Shadow DOM integration', () => {
           origin: 'http://evil.example',
         }),
       );
-      expect(shadow.querySelector('button[title="Pick element (C)"]')?.classList.contains('is-active')).toBe(false);
+      expect(shadow.querySelector('button[title="点选元素 (C)"]')?.classList.contains('is-active')).toBe(false);
 
       // Actual window.parent should be accepted
       window.dispatchEvent(
@@ -165,7 +165,7 @@ describe('mountArsOverlay Shadow DOM integration', () => {
           origin: 'http://localhost:4321',
         }),
       );
-      expect(shadow.querySelector('button[title="Pick element (C)"]')?.classList.contains('is-active')).toBe(true);
+      expect(shadow.querySelector('button[title="点选元素 (C)"]')?.classList.contains('is-active')).toBe(true);
     } finally {
       Object.defineProperty(window, 'parent', { configurable: true, value: originalParent });
     }

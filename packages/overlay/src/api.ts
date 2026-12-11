@@ -113,7 +113,7 @@ export class ArsOverlayClient {
     }
 
     if (!res.ok) {
-      let errMsg = `Request failed (${res.status})`;
+      let errMsg = `请求失败 (${res.status})`;
       if (
         parsed &&
         typeof parsed === 'object' &&
@@ -198,7 +198,7 @@ export class ArsOverlayClient {
     const origin = window.location.origin;
     const preferredUrl = configuredTargetUrl ?? (/^https?:\/\//i.test(origin) ? origin : null);
     const isHttp = preferredUrl !== null && /^https?:\/\//i.test(preferredUrl);
-    const title = document.title.trim() || window.location.hostname || 'Web Application';
+    const title = document.title.trim() || window.location.hostname || 'Web 应用';
     const ref = preferredUrl ?? (window.location.href || '/');
     const baseUrl = preferredUrl ? normalizeOrigin(preferredUrl) : null;
 

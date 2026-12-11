@@ -12,13 +12,12 @@ import {
   ClipboardPaste,
   ImagePlus,
   Loader2,
-  Maximize2,
+  Minus,
+  Plus,
   RefreshCw,
-  Send,
+  Trash2,
   Upload,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import {
   MAX_ATTACHMENTS_PER_REMARK,
@@ -42,7 +41,6 @@ import type {
   CanvasDraftAnchor,
   DraftImageAttachment,
 } from '../types/workbench';
-import { Badge } from './ui/Badge';
 import { ImageUploader } from './ui/ImageUploader';
 
 export interface ImageCanvasStageProps {
@@ -55,6 +53,7 @@ export interface ImageCanvasStageProps {
   onSelectRemark: (remark: RemarkWithRelations) => void;
   onRemarkCreated: (remarkId: string) => Promise<void>;
   onUploadNewImageTarget: (file: File) => Promise<void>;
+  onDeleteTarget?: (target: TargetRecord) => void;
   onNotify: (variant: 'info' | 'success' | 'error', message: string) => void;
 }
 
@@ -88,6 +87,7 @@ export function ImageCanvasStage({
   onSelectRemark,
   onRemarkCreated,
   onUploadNewImageTarget,
+  onDeleteTarget,
   onNotify,
 }: ImageCanvasStageProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -95,8 +95,12 @@ export function ImageCanvasStage({
 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 40, y: 40 });
-  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
-  const [imageStatus, setImageStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(
+    null,
+  );
+  const [imageStatus, setImageStatus] = useState<'loading' | 'ready' | 'error'>(
+    'loading',
+  );
   const [imageReloadKey, setImageReloadKey] = useState(0);
 
   const [spacePressed, setSpacePressed] = useState(false);
@@ -114,7 +118,9 @@ export function ImageCanvasStage({
   const [draftContent, setDraftContent] = useState('');
   const [draftCategory, setDraftCategory] = useState<RemarkCategory>('visual');
   const [draftSeverity, setDraftSeverity] = useState<RemarkSeverity>('normal');
-  const [draftAttachments, setDraftAttachments] = useState<DraftImageAttachment[]>([]);
+  const [draftAttachments, setDraftAttachments] = useState<
+    DraftImageAttachment[]
+  >([]);
   const [submitting, setSubmitting] = useState(false);
 
   // Pulse highlighted pin
@@ -150,7 +156,11 @@ export function ImageCanvasStage({
       const pad = 48;
       const availW = Math.max(120, el.clientWidth - pad * 2);
       const availH = Math.max(120, el.clientHeight - pad * 2);
-      const nextZoom = clamp(Math.min(availW / size.w, availH / size.h, 1), MIN_ZOOM, MAX_ZOOM);
+      const nextZoom = clamp(
+        Math.min(availW / size.w, availH / size.h, 1),
+        MIN_ZOOM,
+        MAX_ZOOM,
+      );
       const nextX = (el.clientWidth - size.w * nextZoom) / 2;
       const nextY = (el.clientHeight - size.h * nextZoom) / 2;
       setZoom(nextZoom);
@@ -295,7 +305,6 @@ export function ImageCanvasStage({
 
   const handleViewportMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!target || !naturalSize || imageStatus !== 'ready') return;
-    // Ignore clicks on composer or pins
     if ((event.target as HTMLElement).closest('[data-ars-interactive="true"]')) {
       return;
     }
@@ -375,10 +384,26 @@ export function ImageCanvasStage({
     }
 
     if (dragRegion && naturalSize) {
-      const x1 = clamp(Math.min(dragRegion.startX, dragRegion.currentX), 0, naturalSize.w);
-      const y1 = clamp(Math.min(dragRegion.startY, dragRegion.currentY), 0, naturalSize.h);
-      const x2 = clamp(Math.max(dragRegion.startX, dragRegion.currentX), 0, naturalSize.w);
-      const y2 = clamp(Math.max(dragRegion.startY, dragRegion.currentY), 0, naturalSize.h);
+      const x1 = clamp(
+        Math.min(dragRegion.startX, dragRegion.currentX),
+        0,
+        naturalSize.w,
+      );
+      const y1 = clamp(
+        Math.min(dragRegion.startY, dragRegion.currentY),
+        0,
+        naturalSize.h,
+      );
+      const x2 = clamp(
+        Math.max(dragRegion.startX, dragRegion.currentX),
+        0,
+        naturalSize.w,
+      );
+      const y2 = clamp(
+        Math.max(dragRegion.startY, dragRegion.currentY),
+        0,
+        naturalSize.h,
+      );
       const w = x2 - x1;
       const h = y2 - y1;
       setDragRegion(null);
@@ -497,7 +522,7 @@ export function ImageCanvasStage({
   // Empty state: no image target selected
   if (!target) {
     return (
-      <div
+      <main
         onDragOver={(event) => {
           event.preventDefault();
           setDropzoneActive(true);
@@ -509,48 +534,54 @@ export function ImageCanvasStage({
           const first = extractImageFilesFromDataTransfer(event.dataTransfer)[0];
           if (first) void onUploadNewImageTarget(first);
         }}
-        className="flex-1 ars-canvas-grid flex items-center justify-center p-6"
+        className="flex flex-col min-w-0 min-h-0 bg-[#101010] border-r border-[#222222]"
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-          className="hidden"
-          onChange={(event) => {
-            const first = event.target.files?.[0];
-            if (first) void onUploadNewImageTarget(first);
-            event.target.value = '';
-          }}
-        />
-        <div
-          onClick={() => fileInputRef.current?.click()}
-          className={`max-w-md w-full rounded-2xl border-2 border-dashed p-8 text-center cursor-pointer transition-all ${
-            dropzoneActive
-              ? 'border-indigo-400 bg-indigo-500/15 scale-[1.01]'
-              : 'border-white/15 bg-[#141720]/90 hover:border-white/30'
-          }`}
-        >
-          <div className="w-12 h-12 mx-auto rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-300 mb-3">
-            <Upload className="w-6 h-6" />
-          </div>
-          <h2 className="text-sm font-semibold text-zinc-100">
-            拖入设计图或按 ⌘V 粘贴截图开始标注
-          </h2>
-          <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">
-            图片上传后将保存在项目 <code className="font-mono">.ars/attachments/</code> 中，支持百分比坐标点选与框选，缩放不变形。
-          </p>
-          <div className="mt-4 flex items-center justify-center gap-3 text-[11px] text-zinc-400">
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 border border-white/10">
-              <ImagePlus className="w-3.5 h-3.5 text-indigo-400" />
-              选择本地图片
-            </span>
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 border border-white/10">
-              <ClipboardPaste className="w-3.5 h-3.5 text-indigo-400" />
-              ⌘V 直接粘贴
-            </span>
+        <div className="flex-1 ars-canvas-grid flex items-center justify-center p-6">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+            className="hidden"
+            onChange={(event) => {
+              const first = event.target.files?.[0];
+              if (first) void onUploadNewImageTarget(first);
+              event.target.value = '';
+            }}
+          />
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            className={`max-w-[440px] w-full rounded-[10px] border border-dashed p-8 text-center cursor-pointer transition-colors ${
+              dropzoneActive
+                ? 'border-[#f5f5f5] bg-[#252525]'
+                : 'border-[#555555] bg-[#111111] hover:border-[#888888]'
+            }`}
+          >
+            <div className="w-11 h-11 mx-auto rounded-[8px] bg-[#252525] border border-[#333333] flex items-center justify-center text-[#f5f5f5] mb-3.5">
+              <Upload className="w-5 h-5" strokeWidth={1.75} />
+            </div>
+            <h2 className="text-[14px] font-bold text-[#f5f5f5]">
+              拖入设计图或按 ⌘V 粘贴截图开始标注
+            </h2>
+            <p className="mt-1.5 text-[12px] text-[#888888] leading-[1.55]">
+              图片将保存至项目{' '}
+              <code className="font-mono px-1 py-0.5 rounded-[3px] bg-[#252525] border border-[#333333] text-[#f5f5f5] text-[11px]">
+                .ars/attachments/
+              </code>{' '}
+              目录，支持百分比坐标点选与框选，任意缩放不偏移。
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-2.5 text-[11px] text-[#888888]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#252525] border border-[#333333] text-[#f5f5f5]">
+                <ImagePlus className="w-3.5 h-3.5 text-[#888888]" />
+                选择本地设计图
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#252525] border border-[#333333] text-[#f5f5f5]">
+                <ClipboardPaste className="w-3.5 h-3.5 text-[#888888]" />
+                ⌘V 直接粘贴
+              </span>
+            </div>
           </div>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -561,10 +592,18 @@ export function ImageCanvasStage({
     if (!composer || !viewportRef.current) return undefined;
     const vpW = viewportRef.current.clientWidth;
     const vpH = viewportRef.current.clientHeight;
-    const cardW = 340;
-    const cardH = 320;
-    const left = clamp(composer.screenX + 12, 12, Math.max(12, vpW - cardW - 12));
-    const top = clamp(composer.screenY + 12, 12, Math.max(12, vpH - cardH - 12));
+    const cardW = 316;
+    const cardH = 380;
+    const left = clamp(
+      composer.screenX + 14,
+      12,
+      Math.max(12, vpW - cardW - 12),
+    );
+    const top = clamp(
+      composer.screenY - 12,
+      12,
+      Math.max(12, vpH - cardH - 12),
+    );
     return { left, top, width: cardW };
   })();
 
@@ -576,63 +615,82 @@ export function ImageCanvasStage({
       : 'cursor-crosshair';
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0B0D12]">
-      {/* Canvas Toolbar */}
-      <div className="shrink-0 px-3 py-1.5 border-b border-white/8 bg-[#10131B] flex items-center justify-between gap-2 flex-wrap">
+    <main className="flex flex-col min-w-0 min-h-0 bg-[#101010] border-r border-[#222222]">
+      {/* 40px Canvas Control Bar (matching WebStage .viewport-bar) */}
+      <div className="h-[40px] shrink-0 px-[18px] bg-[#111111] border-b border-[#222222] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
-          <Badge variant="neutral" size="xs" title={target.ref}>
-            {target.title}
-          </Badge>
+          <div className="ars-route-pill" title={target.ref}>
+            <span className="text-[#888888] text-[11px] shrink-0">设计图</span>
+            <span className="truncate max-w-[180px]">{target.title}</span>
+          </div>
+
           {naturalSize && (
-            <Badge variant="code" size="xs">
-              {naturalSize.w} × {naturalSize.h}px
-            </Badge>
+            <span className="ars-font-dot text-[11px] text-[#777777] px-2 py-0.5 rounded-[4px] bg-[#101010] border border-[#333333] shrink-0">
+              {naturalSize.w} × {naturalSize.h}
+            </span>
           )}
-          <span className="text-[11px] text-zinc-500 hidden md:inline">
-            滚轮平移 · ⌘+滚轮/按钮缩放 · 拖入或 ⌘V 粘贴新图
+
+          <span className="text-[11px] text-[#777777] hidden xl:inline truncate">
+            滚轮平移 · ⌘+滚轮缩放 · 拖入或 ⌘V 粘贴新图
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => adjustZoomCenter(zoom / 1.25)}
-            title="缩小"
-            className="p-1 rounded text-zinc-300 hover:text-white hover:bg-white/10 transition-colors"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-          <span className="w-12 text-center font-mono text-[11px] text-zinc-300">
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            onClick={() => adjustZoomCenter(zoom * 1.25)}
-            title="放大"
-            className="p-1 rounded text-zinc-300 hover:text-white hover:bg-white/10 transition-colors"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => fitToViewport()}
-            title="适应画布"
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-zinc-300 hover:text-white hover:bg-white/10 transition-colors"
-          >
-            <Maximize2 className="w-3 h-3" />
-            <span>Fit</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => adjustZoomCenter(1)}
-            className="px-2 py-0.5 rounded text-[11px] font-mono text-zinc-300 hover:text-white hover:bg-white/10 transition-colors"
-          >
-            100%
-          </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="ars-segmented" role="group" aria-label="画布缩放">
+            <button
+              type="button"
+              onClick={() => adjustZoomCenter(zoom / 1.25)}
+              title="缩小"
+              aria-label="缩小"
+              className="ars-seg-btn px-2"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <span className="ars-font-dot w-11 text-center text-[11px] text-[#f5f5f5] select-none">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => adjustZoomCenter(zoom * 1.25)}
+              title="放大"
+              aria-label="放大"
+              className="ars-seg-btn px-2"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => fitToViewport()}
+              title="适应画布"
+              className="ars-seg-btn"
+            >
+              适应
+            </button>
+            <button
+              type="button"
+              onClick={() => adjustZoomCenter(1)}
+              title="恢复 100% 原始尺寸"
+              className="ars-seg-btn ars-font-dot"
+            >
+              100%
+            </button>
+          </div>
+
+          {onDeleteTarget && (
+            <button
+              type="button"
+              onClick={() => onDeleteTarget(target)}
+              title={`删除当前设计图 ${target.title}`}
+              aria-label={`删除当前设计图 ${target.title}`}
+              className="ars-icon-btn hover:text-[#f3b2b2]"
+            >
+              <Trash2 className="w-[14px] h-[14px]" strokeWidth={1.75} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Interactive Canvas Viewport */}
+      {/* Interactive Drafting Canvas Viewport */}
       <div
         ref={viewportRef}
         onMouseDown={handleViewportMouseDown}
@@ -662,9 +720,9 @@ export function ImageCanvasStage({
         {/* Loading state */}
         {imageStatus === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#141720]/90 border border-white/10 text-xs text-zinc-300">
-              <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
-              <span>正在加载图片画布...</span>
+            <div className="flex items-center gap-2 px-3.5 py-2 rounded-[6px] bg-[#111111] border border-[#333333] text-[12px] text-[#f5f5f5]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#888888]" />
+              <span>正在加载设计图画布...</span>
             </div>
           </div>
         )}
@@ -672,10 +730,11 @@ export function ImageCanvasStage({
         {/* Error state */}
         {imageStatus === 'error' && (
           <div className="absolute inset-0 flex items-center justify-center z-20 p-6">
-            <div className="max-w-sm rounded-xl border border-rose-500/30 bg-[#141720] p-5 text-center space-y-3">
-              <AlertTriangle className="w-7 h-7 text-rose-400 mx-auto" />
-              <p className="text-xs text-zinc-200">
-                无法读取图片产物 <code className="font-mono">{target.ref}</code>
+            <div className="max-w-sm rounded-[10px] border border-[#b85c5c] bg-[#111111] p-5 text-center space-y-3">
+              <AlertTriangle className="w-7 h-7 text-[#f3b2b2] mx-auto" />
+              <p className="text-[12px] text-[#f5f5f5] leading-relaxed">
+                无法读取图片产物{' '}
+                <code className="font-mono text-[#888888]">{target.ref}</code>
               </p>
               <button
                 type="button"
@@ -683,7 +742,7 @@ export function ImageCanvasStage({
                   setImageStatus('loading');
                   setImageReloadKey((k) => k + 1);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/15 text-zinc-100"
+                className="ars-btn-secondary mx-auto"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>重新加载</span>
@@ -694,9 +753,9 @@ export function ImageCanvasStage({
 
         {/* Dropzone highlight overlay */}
         {dropzoneActive && (
-          <div className="absolute inset-3 z-30 rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-500/15 flex items-center justify-center pointer-events-none">
-            <div className="px-4 py-2 rounded-lg bg-[#141720] border border-indigo-400/50 text-xs font-medium text-indigo-200">
-              松开即可上传并创建新的图片画布
+          <div className="absolute inset-4 z-30 rounded-[10px] border border-dashed border-[#f5f5f5] bg-[#101010]/85 flex items-center justify-center pointer-events-none">
+            <div className="px-4 py-2.5 rounded-[6px] bg-[#111111] border border-[#555555] text-[12px] font-medium text-[#f5f5f5]">
+              松开即可上传并创建新的设计图画布
             </div>
           </div>
         )}
@@ -709,7 +768,7 @@ export function ImageCanvasStage({
             width: naturalSize ? `${naturalSize.w}px` : undefined,
             height: naturalSize ? `${naturalSize.h}px` : undefined,
           }}
-          className="relative shadow-2xl shadow-black/70 ring-1 ring-white/15 bg-zinc-950"
+          className="relative border border-[#929292] bg-[#000000]"
         >
           <img
             src={fileUrl}
@@ -729,7 +788,7 @@ export function ImageCanvasStage({
             className="block max-w-none select-none pointer-events-none"
           />
 
-          {/* Live drag marquee */}
+          {/* Live drag marquee (#878686 dashed) */}
           {dragRegion && naturalSize && (
             <div
               style={{
@@ -738,11 +797,11 @@ export function ImageCanvasStage({
                 width: `${(Math.abs(dragRegion.currentX - dragRegion.startX) / naturalSize.w) * 100}%`,
                 height: `${(Math.abs(dragRegion.currentY - dragRegion.startY) / naturalSize.h) * 100}%`,
               }}
-              className="absolute border-2 border-dashed border-indigo-400 bg-indigo-500/15 pointer-events-none"
+              className="absolute border-[1.5px] border-dashed border-[#878686] bg-[rgba(135,134,134,0.12)] rounded-[4px] pointer-events-none"
             >
               <span
                 style={{ transform: `scale(${1 / Math.max(zoom, 0.35)})` }}
-                className="absolute -top-6 left-0 origin-bottom-left px-1.5 py-0.5 rounded bg-indigo-600 text-[10px] font-mono text-white whitespace-nowrap"
+                className="absolute -top-5 left-0 origin-bottom-left px-1.5 py-[1px] rounded-[2px] bg-[#111111] border border-[#878686] text-[10px] ars-font-dot text-[#f5f5f5] whitespace-nowrap"
               >
                 {Math.round(Math.abs(dragRegion.currentX - dragRegion.startX))} ×{' '}
                 {Math.round(Math.abs(dragRegion.currentY - dragRegion.startY))} px
@@ -756,9 +815,9 @@ export function ImageCanvasStage({
               style={{
                 left: `${composer.anchor.xPct}%`,
                 top: `${composer.anchor.yPct}%`,
-                transform: `translate(-50%, -100%) scale(${1 / Math.max(zoom, 0.35)})`,
+                transform: `translate(-50%, -50%) scale(${1 / Math.max(zoom, 0.35)})`,
               }}
-              className="absolute origin-bottom w-6 h-6 rounded-full bg-indigo-500 border-2 border-white shadow-lg flex items-center justify-center text-[10px] font-bold text-white pointer-events-none"
+              className="absolute w-[28px] h-[28px] rounded-full bg-[#000000] border-[3px] border-[#f5f5f5] flex items-center justify-center text-[12px] font-bold text-[#ffffff] pointer-events-none z-20"
             >
               +
             </div>
@@ -771,21 +830,16 @@ export function ImageCanvasStage({
                 width: `${composer.anchor.wPct}%`,
                 height: `${composer.anchor.hPct}%`,
               }}
-              className="absolute border-2 border-indigo-400 bg-indigo-500/20 pointer-events-none"
+              className="absolute border-[1.5px] border-dashed border-[#f5f5f5] bg-[rgba(245,245,245,0.08)] rounded-[4px] pointer-events-none z-20"
             />
           )}
 
-          {/* Existing remark pins & regions */}
+          {/* Existing remark pins & regions (Juice monochrome #585757/#272727 & #878686) */}
           {showPins &&
             targetRemarks.map((remark) => {
               const isSelected = remark.id === selectedRemarkId;
               const isPulsing = remark.id === pulsingRemarkId;
-              const pinColor =
-                remark.status === 'resolved'
-                  ? 'bg-emerald-500 border-emerald-200'
-                  : remark.status === 'in_progress'
-                    ? 'bg-sky-500 border-sky-200'
-                    : 'bg-amber-500 border-amber-100';
+              const isResolved = remark.status === 'resolved';
 
               if (remark.anchor.kind === 'image-point') {
                 return (
@@ -803,11 +857,15 @@ export function ImageCanvasStage({
                       transform: `translate(-50%, -50%) scale(${1 / Math.max(zoom, 0.35)})`,
                     }}
                     title={`#${remark.seqNo} ${remark.content || '纯图批注'}`}
-                    className={`absolute min-w-6 h-6 px-1.5 rounded-full border-2 text-[11px] font-mono font-bold text-zinc-950 shadow-lg transition-transform hover:scale-110 ${pinColor} ${
-                      isSelected ? 'ring-2 ring-white z-20' : 'z-10'
+                    className={`absolute w-[28px] h-[28px] rounded-full border-[3px] text-[12px] font-bold text-[#ffffff] flex items-center justify-center transition-transform hover:scale-110 select-none ${
+                      isSelected
+                        ? 'bg-[#000000] border-[#f5f5f5] z-20'
+                        : isResolved
+                          ? 'bg-[#585757] border-[#16884c] opacity-85 z-10'
+                          : 'bg-[#585757] border-[#272727] z-10'
                     } ${isPulsing ? 'ars-pin-pulse' : ''}`}
                   >
-                    #{remark.seqNo}
+                    {remark.seqNo}
                   </button>
                 );
               }
@@ -827,21 +885,25 @@ export function ImageCanvasStage({
                       width: `${remark.anchor.wPct}%`,
                       height: `${remark.anchor.hPct}%`,
                     }}
-                    className={`absolute border-2 cursor-pointer transition-colors ${
-                      remark.status === 'resolved'
-                        ? 'border-emerald-400/80 bg-emerald-500/10'
-                        : 'border-amber-400/85 bg-amber-500/10'
-                    } ${isSelected ? 'ring-2 ring-white z-20' : 'z-10'} ${
-                      isPulsing ? 'ars-pin-pulse' : ''
-                    }`}
+                    className={`absolute border-[1.5px] border-dashed rounded-[4px] cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'border-[#f5f5f5] bg-[rgba(245,245,245,0.10)] z-20'
+                        : isResolved
+                          ? 'border-[#16884c] bg-[rgba(22,136,76,0.08)] z-10'
+                          : 'border-[#878686] bg-[rgba(135,134,134,0.08)] z-10'
+                    } ${isPulsing ? 'ars-pin-pulse' : ''}`}
                   >
                     <span
                       style={{
                         transform: `scale(${1 / Math.max(zoom, 0.35)})`,
                       }}
-                      className={`absolute -top-5 left-0 origin-bottom-left px-1.5 py-0.5 rounded text-[10px] font-mono font-bold text-zinc-950 shadow ${pinColor}`}
+                      className={`absolute -top-[19px] left-0 origin-bottom-left px-1.5 py-[1px] rounded-[2px] text-[10px] whitespace-nowrap border ${
+                        isSelected
+                          ? 'bg-[#000000] text-[#ffffff] border-[#f5f5f5]'
+                          : 'bg-[#111111] text-[#f5f5f5] border-[#878686]'
+                      }`}
                     >
-                      #{remark.seqNo}
+                      #{remark.seqNo} 框选区域
                     </span>
                   </div>
                 );
@@ -851,32 +913,72 @@ export function ImageCanvasStage({
             })}
         </div>
 
-        {/* Inline Composer Popover */}
+        {/* Juice Inline Annotation Popover Composer */}
         {composer && composerStyle && (
           <div
             data-ars-interactive="true"
+            role="dialog"
+            aria-label="新建批注"
             style={composerStyle}
             onMouseDown={(event) => event.stopPropagation()}
-            className="absolute z-40 rounded-xl border border-white/15 bg-[#151822]/98 backdrop-blur-md shadow-2xl shadow-black/80 p-3 space-y-2.5"
+            className="absolute z-40 rounded-[10px] border border-[#555555] bg-[#111111] p-3 text-[#f5f5f5] ars-popover-in"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <Badge variant="accent" size="xs">
-                  {composer.anchor.kind === 'image-point' ? '图片点选' : '图片框选'}
-                </Badge>
-                <span className="font-mono text-[10px] text-zinc-400">
-                  ({composer.anchor.xPct.toFixed(1)}%, {composer.anchor.yPct.toFixed(1)}%)
+            {/* Popover Header */}
+            <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center gap-[7px] text-[13px] font-bold">
+                <span className="w-2 h-2 rounded-full bg-[#f5f5f5]" />
+                <span>
+                  {composer.anchor.kind === 'image-point'
+                    ? '新建点选批注'
+                    : '新建框选批注'}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setComposer(null)}
-                className="p-0.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
+                title="收起气泡 (Esc)"
+                aria-label="收起气泡"
+                className="ars-icon-btn w-[22px] h-[22px]"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-[13px] h-[13px]" strokeWidth={1.75} />
               </button>
             </div>
 
+            {/* Category Chips */}
+            <span className="block text-[10px] text-[#888888] mb-[5px]">
+              分类
+            </span>
+            <div className="flex flex-wrap gap-1 mb-2">
+              {CATEGORY_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setDraftCategory(opt.value)}
+                  className={`ars-chip ${draftCategory === opt.value ? 'selected' : ''}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Severity Chips */}
+            <span className="block text-[10px] text-[#888888] mb-[5px]">
+              优先级
+            </span>
+            <div className="flex flex-wrap gap-1 mb-2">
+              {SEVERITY_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setDraftSeverity(opt.value)}
+                  className={`ars-chip ${draftSeverity === opt.value ? 'selected' : ''}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Body Textarea */}
             <textarea
               autoFocus
               rows={3}
@@ -888,77 +990,43 @@ export function ImageCanvasStage({
                   void handleSaveRemark();
                 }
               }}
-              placeholder="描述修改意见（允许留空纯图提交 · ⌘+Enter 保存）"
-              className="w-full rounded-lg bg-[#0B0D12] border border-white/10 px-2.5 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 resize-none"
+              placeholder="描述修改意见（支持留空纯图提交 · ⌘+Enter 提交）"
+              aria-label="批注内容"
+              className="w-full min-h-[66px] px-2.5 py-2 mb-2 bg-[#252525] border border-[#555555] focus:border-[#f5f5f5] rounded-[4px] text-[12px] leading-[1.5] text-[#f5f5f5] placeholder:text-[#777777] resize-y focus:outline-none transition-colors"
             />
 
-            <ImageUploader
-              items={draftAttachments}
-              onChange={setDraftAttachments}
-              maxFiles={MAX_ATTACHMENTS_PER_REMARK}
-              size="sm"
-              enableGlobalPaste
-              onError={(msg) => onNotify('error', msg)}
-            />
-
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={draftCategory}
-                onChange={(event) =>
-                  setDraftCategory(event.target.value as RemarkCategory)
-                }
-                aria-label="批注分类"
-                className="rounded-lg bg-[#0B0D12] border border-white/10 px-2 py-1.5 text-[11px] text-zinc-200 focus:outline-none focus:border-indigo-500"
-              >
-                {CATEGORY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={draftSeverity}
-                onChange={(event) =>
-                  setDraftSeverity(event.target.value as RemarkSeverity)
-                }
-                aria-label="严重级别"
-                className="rounded-lg bg-[#0B0D12] border border-white/10 px-2 py-1.5 text-[11px] text-zinc-200 focus:outline-none focus:border-indigo-500"
-              >
-                {SEVERITY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+            {/* Reference Image Dropzone */}
+            <div className="mb-2.5">
+              <ImageUploader
+                items={draftAttachments}
+                onChange={setDraftAttachments}
+                maxFiles={MAX_ATTACHMENTS_PER_REMARK}
+                size="sm"
+                enableGlobalPaste
+                onError={(msg) => onNotify('error', msg)}
+              />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setComposer(null)}
-                className="px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-200 hover:bg-white/5"
-              >
-                取消 (Esc)
-              </button>
+            {/* Popover Footer */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="ars-font-dot text-[11px] text-[#777777] truncate">
+                {composer.anchor.kind === 'image-point'
+                  ? `点选 (${composer.anchor.xPct.toFixed(0)}%, ${composer.anchor.yPct.toFixed(0)}%)`
+                  : `框选 ${composer.anchor.wPct.toFixed(0)}%×${composer.anchor.hPct.toFixed(0)}%`}
+              </span>
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleSaveRemark()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#000000] hover:bg-[#252525] border border-[#f5f5f5] rounded-[3px] text-[12px] font-semibold text-[#ffffff] disabled:opacity-50 transition-colors shrink-0"
               >
-                {submitting ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Send className="w-3.5 h-3.5" />
-                )}
-                <span>保存批注</span>
+                {submitting && <Loader2 className="w-3 h-3 animate-spin" />}
+                <span>提交批注</span>
               </button>
             </div>
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

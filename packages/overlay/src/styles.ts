@@ -5,10 +5,10 @@ export const OVERLAY_STYLES = `
   inset: 0;
   pointer-events: none;
   z-index: 2147483640;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 13px;
   line-height: 1.45;
-  color: #18181b;
+  color: #f5f5f5;
   -webkit-font-smoothing: antialiased;
   box-sizing: border-box;
 }
@@ -22,14 +22,14 @@ button, input, textarea, select {
   font-size: inherit;
   line-height: inherit;
   margin: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  outline: none;
 }
 
 button {
   cursor: pointer;
-  border: none;
-  background: none;
-  padding: 0;
-  color: inherit;
 }
 
 button:disabled {
@@ -53,39 +53,30 @@ button:disabled {
 .ars-pin-box {
   position: fixed;
   pointer-events: none;
-  border-radius: 6px;
-  transition: box-shadow 180ms ease, border-color 180ms ease;
+  border-radius: 4px;
+  transition: border-color 150ms ease, background 150ms ease;
 }
 
 .ars-pin-box.is-region {
-  border-width: 2px;
-  border-style: dashed;
+  border: 1.5px dashed #878686;
+  background: rgba(135, 134, 134, 0.08);
+}
+
+.ars-pin-box.is-element:not(.is-selected):not(.is-pulsing) {
+  border: 1.5px solid transparent;
+  background: transparent;
 }
 
 .ars-pin-box.is-element.is-selected,
 .ars-pin-box.is-element.is-pulsing {
-  border-width: 2px;
-  border-style: solid;
+  border: 1.5px dashed #878686;
+  background: rgba(135, 134, 134, 0.08);
 }
 
-.ars-pin-box.is-status-open {
-  border-color: #2563eb;
-  background: rgba(37, 99, 235, 0.06);
-}
-
-.ars-pin-box.is-status-in_progress {
-  border-color: #d97706;
-  background: rgba(217, 119, 6, 0.07);
-}
-
-.ars-pin-box.is-status-resolved {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.05);
-}
-
-.ars-pin-box.is-element:not(.is-selected):not(.is-pulsing) {
-  border-color: transparent;
-  background: transparent;
+.ars-pin-box.is-region.is-selected,
+.ars-pin-box.is-region.is-pulsing {
+  border-color: #f5f5f5;
+  background: rgba(135, 134, 134, 0.14);
 }
 
 .ars-pin-box.is-pulsing {
@@ -94,52 +85,46 @@ button:disabled {
 
 @keyframes ars-box-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55);
+    box-shadow: 0 0 0 0 rgba(245, 245, 245, 0.45);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0);
+    box-shadow: 0 0 0 5px rgba(245, 245, 245, 0);
   }
 }
 
 .ars-pin-badge {
   position: absolute;
-  top: -13px;
-  right: -13px;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 9999px 9999px 9999px 4px;
-  border: 2px solid #ffffff;
+  top: -14px;
+  right: -14px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 4px;
+  border-radius: 50%;
+  background: #585757;
+  border: 3px solid #272727;
   color: #ffffff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(9, 9, 11, 0.28);
   pointer-events: auto;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  user-select: none;
+  transition: transform 150ms ease, background 150ms ease, border-color 150ms ease, opacity 150ms ease;
 }
 
 .ars-pin-box.is-region .ars-pin-badge {
   right: auto;
-  left: -13px;
+  left: -14px;
 }
 
 .ars-pin-badge:hover {
-  transform: scale(1.1);
+  transform: scale(1.08);
 }
 
-.ars-pin-badge.is-status-open {
-  background: #2563eb;
-}
-
-.ars-pin-badge.is-status-in_progress {
-  background: #d97706;
-}
-
-.ars-pin-badge.is-status-resolved {
-  background: #10b981;
+.ars-pin-badge.is-status-resolved:not(.is-selected) {
+  opacity: 0.78;
 }
 
 .ars-pin-badge.is-blocker::after {
@@ -149,14 +134,15 @@ button:disabled {
   right: -3px;
   width: 8px;
   height: 8px;
-  border-radius: 9999px;
-  background: #ef4444;
-  border: 1.5px solid #ffffff;
+  border-radius: 50%;
+  background: #b85c5c;
+  border: 1.5px solid #111111;
 }
 
 .ars-pin-badge.is-selected {
-  transform: scale(1.14);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28), 0 6px 16px rgba(9, 9, 11, 0.32);
+  background: #000000;
+  border-color: #f5f5f5;
+  transform: scale(1.08);
 }
 
 .ars-pin-badge.is-pulsing {
@@ -165,21 +151,21 @@ button:disabled {
 
 @keyframes ars-pin-pulse {
   0%, 100% {
-    transform: scale(1.1);
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7);
+    transform: scale(1.08);
+    box-shadow: 0 0 0 0 rgba(245, 245, 245, 0.55);
   }
   50% {
-    transform: scale(1.26);
-    box-shadow: 0 0 0 10px rgba(37, 99, 235, 0);
+    transform: scale(1.22);
+    box-shadow: 0 0 0 8px rgba(245, 245, 245, 0);
   }
 }
 
 /* Layer 2: Hover Outline & Draft Outline */
 .ars-hover-box {
   position: fixed;
-  border: 2px solid #2563eb;
-  background: rgba(37, 99, 235, 0.08);
-  border-radius: 5px;
+  border: 1.5px dashed #878686;
+  background: rgba(135, 134, 134, 0.08);
+  border-radius: 4px;
   pointer-events: none;
   z-index: 20;
   transition: left 50ms ease-out, top 50ms ease-out, width 50ms ease-out, height 50ms ease-out;
@@ -188,36 +174,37 @@ button:disabled {
 .ars-hover-label {
   position: absolute;
   left: 0;
-  top: -24px;
-  background: #18181b;
-  color: #ffffff;
-  font-size: 11px;
+  top: -23px;
+  background: #111111;
+  color: #f5f5f5;
+  border: 1px solid #555555;
+  font-size: 10px;
   font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 5px;
+  padding: 2px 6px;
+  border-radius: 3px;
   white-space: nowrap;
   max-width: 300px;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
 }
 
 .ars-hover-label.is-below {
   top: auto;
-  bottom: -24px;
+  bottom: -23px;
 }
 
 .ars-draft-outline {
   position: fixed;
-  border: 2px solid #2563eb;
-  background: rgba(37, 99, 235, 0.12);
-  border-radius: 6px;
+  border: 1.5px solid #f5f5f5;
+  background: rgba(135, 134, 134, 0.12);
+  border-radius: 4px;
   pointer-events: none;
   z-index: 20;
 }
 
 .ars-draft-outline.is-region {
   border-style: dashed;
+  border-color: #878686;
 }
 
 /* Layer 3: Region Capture Backdrop */
@@ -227,7 +214,7 @@ button:disabled {
   z-index: 30;
   pointer-events: auto;
   cursor: crosshair;
-  background: rgba(9, 9, 11, 0.08);
+  background: rgba(0, 0, 0, 0.16);
   user-select: none;
 }
 
@@ -236,57 +223,59 @@ button:disabled {
   top: 18px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(24, 24, 27, 0.92);
-  backdrop-filter: blur(8px);
-  color: #fafafa;
+  background: #111111;
+  color: #f5f5f5;
   font-size: 12px;
   font-weight: 500;
-  padding: 7px 14px;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  padding: 6px 12px;
+  border-radius: 5px;
+  border: 1px solid #555555;
   pointer-events: none;
   white-space: nowrap;
 }
 
 .ars-region-marquee {
   position: fixed;
-  border: 2px dashed #2563eb;
-  background: rgba(37, 99, 235, 0.14);
-  border-radius: 6px;
+  border: 1.5px dashed #878686;
+  background: rgba(135, 134, 134, 0.12);
+  border-radius: 4px;
   pointer-events: none;
 }
 
 .ars-region-size {
   position: absolute;
   right: 0;
-  bottom: -24px;
-  background: #2563eb;
+  bottom: -23px;
+  background: #000000;
   color: #ffffff;
+  border: 1px solid #555555;
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 5px;
+  padding: 1px 6px;
+  border-radius: 3px;
   white-space: nowrap;
 }
 
-/* Shared Card Surface */
+/* Shared Popover / Card Surface */
 .ars-card {
   position: fixed;
-  bottom: 72px;
+  bottom: 64px;
   right: 16px;
-  width: min(410px, calc(100vw - 32px));
-  max-height: calc(100vh - 96px);
+  width: min(356px, calc(100vw - 32px));
+  max-height: calc(100vh - 88px);
   overflow-y: auto;
-  background: #ffffff;
-  border: 1px solid #e4e4e7;
-  border-radius: 14px;
-  box-shadow: 0 20px 50px rgba(9, 9, 11, 0.22), 0 0 0 1px rgba(9, 9, 11, 0.04);
-  padding: 14px;
+  background: #111111;
+  border: 1px solid #555555;
+  border-radius: 10px;
+  padding: 13px;
+  color: #f5f5f5;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
+  scrollbar-color: #333333 #111111;
+  scrollbar-width: thin;
 }
 
 .ars-composer {
@@ -299,7 +288,7 @@ button:disabled {
 
 .ars-drawer {
   z-index: 40;
-  width: min(380px, calc(100vw - 32px));
+  width: min(370px, calc(100vw - 32px));
 }
 
 .ars-card-header {
@@ -316,45 +305,89 @@ button:disabled {
   min-width: 0;
 }
 
+.ars-popover-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5f5f5;
+  flex-shrink: 0;
+}
+
 .ars-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #252525;
+  border: 1px solid #333333;
+  color: #f5f5f5;
   white-space: nowrap;
 }
 
-.ars-chip-blue {
-  background: #eff6ff;
-  color: #1d4ed8;
+.ars-chip-seq {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #585757;
+  border-color: #585757;
+  padding: 1px 7px;
+  border-radius: 10px;
 }
 
-.ars-chip-amber {
-  background: #fffbeb;
-  color: #b45309;
+.ars-chip-status-open {
+  background: #252525;
+  border-color: #444444;
+  color: #888888;
 }
 
-.ars-chip-emerald {
-  background: #ecfdf5;
-  color: #047857;
+.ars-chip-status-in_progress {
+  background: #252525;
+  border-color: #555555;
+  color: #f5f5f5;
 }
 
-.ars-chip-red {
-  background: #fef2f2;
-  color: #b91c1c;
+.ars-chip-status-resolved {
+  background: #101010;
+  border-color: #16884c;
+  color: #6cc794;
+}
+
+.ars-chip-status-dismissed {
+  background: #101010;
+  border-color: #333333;
+  color: #777777;
+}
+
+.ars-chip-blocker {
+  background: #252525;
+  border-color: #b85c5c;
+  color: #f3b2b2;
+}
+
+.ars-chip-normal {
+  background: #252525;
+  border-color: #555555;
+  color: #f5f5f5;
+}
+
+.ars-chip-nit {
+  background: #252525;
+  border-color: #333333;
+  color: #888888;
 }
 
 .ars-chip-zinc {
-  background: #f4f4f5;
-  color: #52525b;
+  background: #252525;
+  border-color: #333333;
+  color: #f5f5f5;
 }
 
 .ars-sublabel {
-  font-size: 11.5px;
-  color: #71717a;
+  font-size: 11px;
+  color: #888888;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -362,98 +395,104 @@ button:disabled {
 }
 
 .ars-icon-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 3px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #71717a;
+  color: #888888;
   flex-shrink: 0;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background 140ms ease, color 140ms ease;
 }
 
 .ars-icon-btn:hover {
-  background: #f4f4f5;
-  color: #18181b;
+  background: #252525;
+  color: #f5f5f5;
 }
 
 /* Composer Controls */
 .ars-section-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #71717a;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 10px;
+  font-weight: 500;
+  color: #888888;
+  margin-bottom: -4px;
+  display: block;
 }
 
 .ars-pill-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 
 .ars-pill-btn {
-  font-size: 11.5px;
+  padding: 3px 7px;
+  font-size: 11px;
   font-weight: 500;
-  padding: 3px 9px;
-  border-radius: 9999px;
-  border: 1px solid #e4e4e7;
-  background: #fafafa;
-  color: #52525b;
-  transition: all 100ms ease;
+  border-radius: 3px;
+  border: 1px solid #333333;
+  background: #252525;
+  color: #888888;
+  transition: all 140ms ease;
 }
 
 .ars-pill-btn:hover {
-  border-color: #d4d4d8;
-  color: #18181b;
+  border-color: #555555;
+  color: #f5f5f5;
 }
 
 .ars-pill-btn.is-active {
-  background: #18181b;
-  border-color: #18181b;
+  background: #000000;
+  border-color: #f5f5f5;
   color: #ffffff;
+  font-weight: 600;
 }
 
 .ars-pill-btn.is-active-blocker {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #ffffff;
+  background: #000000;
+  border-color: #b85c5c;
+  color: #f3b2b2;
+  font-weight: 600;
 }
 
 .ars-textarea {
   width: 100%;
-  min-height: 76px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  border: 1px solid #e4e4e7;
-  background: #fafafa;
-  color: #18181b;
-  font-size: 13px;
+  min-height: 68px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid #555555;
+  background: #252525;
+  color: #f5f5f5;
+  font-size: 12px;
+  line-height: 1.5;
   resize: vertical;
   outline: none;
-  transition: border-color 120ms ease, background 120ms ease;
+  transition: border-color 140ms ease;
+}
+
+.ars-textarea::placeholder {
+  color: #777777;
 }
 
 .ars-textarea:focus {
-  border-color: #2563eb;
-  background: #ffffff;
+  border-color: #f5f5f5;
 }
 
 .ars-dropzone {
-  border: 1.5px dashed #d4d4d8;
-  background: #fafafa;
-  border-radius: 10px;
-  padding: 9px 10px;
+  border: 1px dashed #555555;
+  background: #252525;
+  border-radius: 4px;
+  padding: 7px 9px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  transition: border-color 120ms ease, background 120ms ease;
+  gap: 7px;
+  transition: border-color 140ms ease, background 140ms ease;
 }
 
 .ars-dropzone.is-dragover {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #f5f5f5;
+  background: #101010;
 }
 
 .ars-dropzone-head {
@@ -464,91 +503,101 @@ button:disabled {
 }
 
 .ars-dropzone-hint {
-  font-size: 11.5px;
-  color: #71717a;
+  font-size: 10.5px;
+  color: #777777;
 }
 
 .ars-btn-outline {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
-  border-radius: 7px;
-  border: 1px solid #d4d4d8;
-  background: #ffffff;
-  color: #18181b;
-  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 3px;
+  border: 1px solid #555555;
+  background: #050505;
+  color: #f5f5f5;
+  font-size: 11px;
   font-weight: 500;
-  transition: background 120ms ease, border-color 120ms ease;
+  transition: background 140ms ease, border-color 140ms ease;
+  white-space: nowrap;
 }
 
 .ars-btn-outline:hover {
-  background: #f4f4f5;
-  border-color: #a1a1aa;
+  background: #252525;
 }
 
 .ars-btn-primary {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 14px;
-  border-radius: 8px;
-  background: #18181b;
+  padding: 6px 12px;
+  border-radius: 3px;
+  background: #000000;
+  border: 1px solid #f5f5f5;
   color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 500;
-  transition: background 120ms ease;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 140ms ease;
+  white-space: nowrap;
 }
 
 .ars-btn-primary:hover {
-  background: #27272a;
+  background: #252525;
 }
 
 .ars-btn-success {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: 7px;
-  background: #10b981;
-  color: #ffffff;
-  font-size: 12px;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 3px;
+  background: #050505;
+  border: 1px solid #16884c;
+  color: #6cc794;
+  font-size: 11px;
   font-weight: 500;
+  transition: background 140ms ease;
+  white-space: nowrap;
 }
 
 .ars-btn-success:hover {
-  background: #059669;
+  background: #101010;
 }
 
 .ars-btn-danger-ghost {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  color: #dc2626;
-  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 3px;
+  background: #111111;
+  border: 1px solid #333333;
+  color: #888888;
+  font-size: 11px;
   font-weight: 500;
+  transition: all 140ms ease;
+  white-space: nowrap;
 }
 
 .ars-btn-danger-ghost:hover {
-  background: #fef2f2;
+  color: #f3b2b2;
+  border-color: #b85c5c;
 }
 
 .ars-thumbs {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
 }
 
 .ars-thumb {
   position: relative;
-  width: 64px;
-  height: 50px;
-  border-radius: 7px;
+  width: 56px;
+  height: 44px;
+  border-radius: 3px;
   overflow: hidden;
-  border: 1px solid #d4d4d8;
-  background: #ffffff;
+  border: 1px solid #333333;
+  background: #101010;
 }
 
 .ars-thumb img {
@@ -563,10 +612,11 @@ button:disabled {
   position: absolute;
   top: 2px;
   right: 2px;
-  width: 17px;
-  height: 17px;
-  border-radius: 9999px;
-  background: rgba(24, 24, 27, 0.8);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.85);
+  border: 1px solid #444444;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -574,12 +624,12 @@ button:disabled {
 }
 
 .ars-error {
-  font-size: 12px;
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  font-size: 11.5px;
+  color: #f3b2b2;
+  background: #252525;
+  border: 1px solid #b85c5c;
   padding: 6px 9px;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .ars-card-footer {
@@ -587,12 +637,13 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid #222222;
 }
 
 .ars-kbd-hint {
   font-size: 11px;
-  color: #a1a1aa;
+  color: #777777;
 }
 
 .ars-actions {
@@ -603,52 +654,64 @@ button:disabled {
 
 /* Detail Card */
 .ars-detail-content {
-  font-size: 13px;
-  color: #18181b;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #f5f5f5;
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 180px;
   overflow-y: auto;
-  background: #fafafa;
-  border: 1px solid #f4f4f5;
+  background: #101010;
+  border: 1px solid #333333;
   border-radius: 8px;
   padding: 8px 10px;
 }
 
 .ars-agent-reply {
-  font-size: 12px;
-  color: #065f46;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #f5f5f5;
+  background: #252525;
+  border-left: 2px solid #16884c;
+  border-radius: 0 4px 4px 0;
   padding: 8px 10px;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .ars-agent-reply-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: #047857;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6cc794;
   margin-bottom: 3px;
 }
 
 .ars-selector-box {
   font-size: 11px;
-  color: #52525b;
-  background: #f4f4f5;
+  color: #777777;
+  background: #101010;
+  border: 1px solid #222222;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ars-status-text {
+  font-size: 11px;
+  color: #888888;
+}
+
+.ars-status-text.is-resolved {
+  color: #6cc794;
 }
 
 /* Standalone Drawer List */
 .ars-drawer-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   max-height: 360px;
   overflow-y: auto;
 }
@@ -656,29 +719,34 @@ button:disabled {
 .ars-drawer-item {
   text-align: left;
   width: 100%;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid #e4e4e7;
-  background: #fafafa;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #333333;
+  background: #101010;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  transition: border-color 120ms ease, background 120ms ease;
+  gap: 6px;
+  transition: border-color 140ms ease, background 140ms ease;
 }
 
 .ars-drawer-item:hover {
-  border-color: #a1a1aa;
-  background: #ffffff;
+  border-color: #555555;
+  background: #252525;
 }
 
 .ars-drawer-item.is-selected {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #f5f5f5;
+  background: #252525;
+}
+
+.ars-drawer-item.is-resolved {
+  opacity: 0.78;
 }
 
 .ars-drawer-text {
-  font-size: 12.5px;
-  color: #18181b;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #f5f5f5;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -695,19 +763,18 @@ button:disabled {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 9999px;
-  background: rgba(24, 24, 27, 0.94);
-  backdrop-filter: blur(10px);
-  color: #f4f4f5;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 12px 32px rgba(9, 9, 11, 0.34);
+  gap: 3px;
+  padding: 3px 4px;
+  border-radius: 5px;
+  background: #111111;
+  color: #f5f5f5;
+  border: 1px solid #444444;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
 }
 
 .ars-toolbar.is-compact {
-  padding: 4px;
-  gap: 3px;
+  padding: 3px;
+  gap: 2px;
 }
 
 .ars-brand {
@@ -717,22 +784,22 @@ button:disabled {
   padding: 0 8px 0 6px;
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #ffffff;
+  letter-spacing: -0.01em;
+  color: #f5f5f5;
 }
 
 .ars-brand-dot {
   width: 7px;
   height: 7px;
-  border-radius: 9999px;
-  background: #3b82f6;
-  box-shadow: 0 0 8px rgba(59, 130, 246, 0.8);
+  border-radius: 50%;
+  background: #16884c;
+  box-shadow: 0 0 0 2px rgba(22, 136, 76, 0.25);
 }
 
 .ars-tb-divider {
   width: 1px;
-  height: 18px;
-  background: rgba(255, 255, 255, 0.14);
+  height: 16px;
+  background: #333333;
   margin: 0 2px;
 }
 
@@ -740,47 +807,57 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 9999px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 3px;
+  border: 1px solid transparent;
   font-size: 12px;
   font-weight: 500;
-  color: #d4d4d8;
-  transition: background 120ms ease, color 120ms ease;
+  color: #888888;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  white-space: nowrap;
 }
 
 .ars-toolbar.is-compact .ars-tb-btn {
-  height: 28px;
+  height: 26px;
   padding: 0 8px;
 }
 
 .ars-tb-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
-  color: #ffffff;
+  background: #252525;
+  color: #f5f5f5;
 }
 
 .ars-tb-btn.is-active {
-  background: #2563eb;
+  background: #252525;
+  border-color: #555555;
   color: #ffffff;
 }
 
 .ars-tb-kbd {
   font-size: 10px;
-  opacity: 0.65;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.1);
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: #111111;
+  border: 1px solid #333333;
+  color: #888888;
+  font-weight: 500;
+}
+
+.ars-tb-btn.is-active .ars-tb-kbd {
+  color: #f5f5f5;
+  border-color: #555555;
 }
 
 .ars-tb-count {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   min-width: 17px;
   height: 17px;
   padding: 0 5px;
-  border-radius: 9999px;
-  background: rgba(59, 130, 246, 0.25);
-  color: #93c5fd;
+  border-radius: 10px;
+  background: #585757;
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -791,8 +868,7 @@ button:disabled {
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: rgba(9, 9, 11, 0.82);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.84);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -803,23 +879,27 @@ button:disabled {
 .ars-lightbox img {
   max-width: 92vw;
   max-height: 88vh;
-  border-radius: 10px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
-  background: #ffffff;
+  border-radius: 8px;
+  border: 1px solid #555555;
+  background: #111111;
 }
 
 .ars-lightbox-close {
   position: fixed;
   top: 18px;
   right: 18px;
-  width: 34px;
-  height: 34px;
-  border-radius: 9999px;
-  background: rgba(24, 24, 27, 0.85);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  width: 32px;
+  height: 32px;
+  border-radius: 3px;
+  background: #050505;
+  color: #f5f5f5;
+  border: 1px solid #555555;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.ars-lightbox-close:hover {
+  background: #252525;
 }
 `;

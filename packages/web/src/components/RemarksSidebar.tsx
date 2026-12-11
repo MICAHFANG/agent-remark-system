@@ -1,10 +1,5 @@
 import { useMemo } from 'react';
-import {
-  AlertTriangle,
-  Inbox,
-  Layers,
-  RefreshCw,
-} from 'lucide-react';
+import { AlertTriangle, Inbox, RefreshCw } from 'lucide-react';
 import type {
   RemarkStatus,
   RemarkStatusCounts,
@@ -55,31 +50,51 @@ export function RemarksSidebar({
   onOpenLightbox,
   onRetry,
 }: RemarksSidebarProps) {
-  const visibleRemarks = useMemo(() => {
+  const scopedRemarks = useMemo(() => {
     if (state.status !== 'ready') return [];
-    return state.data.filter((remark) => {
-      if (statusFilter !== 'all' && remark.status !== statusFilter) {
-        return false;
-      }
-      if (scope === 'current' && activeTargetId) {
-        return remark.targetId === activeTargetId;
-      }
-      return true;
-    });
-  }, [state, statusFilter, scope, activeTargetId]);
+    if (scope === 'current' && activeTargetId) {
+      return state.data.filter((remark) => remark.targetId === activeTargetId);
+    }
+    return state.data;
+  }, [state, scope, activeTargetId]);
+
+  const visibleRemarks = useMemo(() => {
+    if (statusFilter === 'all') return scopedRemarks;
+    return scopedRemarks.filter((remark) => remark.status === statusFilter);
+  }, [scopedRemarks, statusFilter]);
+
+  const tabCounts = useMemo<RemarkStatusCounts>(() => {
+    if (state.status !== 'ready' || scope === 'all' || !activeTargetId) {
+      return counts;
+    }
+    const next: RemarkStatusCounts = {
+      open: 0,
+      in_progress: 0,
+      resolved: 0,
+      dismissed: 0,
+      total: scopedRemarks.length,
+    };
+    for (const remark of scopedRemarks) {
+      if (remark.status === 'open') next.open += 1;
+      else if (remark.status === 'in_progress') next.in_progress += 1;
+      else if (remark.status === 'resolved') next.resolved += 1;
+      else if (remark.status === 'dismissed') next.dismissed += 1;
+    }
+    return next;
+  }, [state.status, scope, activeTargetId, scopedRemarks, counts]);
 
   const countForFilter = (filter: RemarkStatusFilter): number => {
     switch (filter) {
       case 'open':
-        return counts.open;
+        return tabCounts.open;
       case 'in_progress':
-        return counts.in_progress;
+        return tabCounts.in_progress;
       case 'resolved':
-        return counts.resolved;
+        return tabCounts.resolved;
       case 'dismissed':
-        return counts.dismissed;
+        return tabCounts.dismissed;
       case 'all':
-        return counts.total;
+        return tabCounts.total;
       default: {
         const _exhaustive: never = filter;
         return _exhaustive;
@@ -88,27 +103,28 @@ export function RemarksSidebar({
   };
 
   return (
-    <aside className="w-full md:w-[360px] lg:w-[400px] shrink-0 border-l border-white/10 bg-[#10131B] flex flex-col min-h-0">
+    <aside
+      aria-label="批注清单"
+      className="flex flex-col bg-[#111111] min-h-0 overflow-hidden"
+    >
       {/* Sidebar Header */}
-      <div className="shrink-0 p-3 border-b border-white/10 space-y-2.5">
+      <div className="px-4 py-3 border-b border-[#222222] flex flex-col gap-2.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Layers className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-xs font-semibold text-zinc-100">批注清单</h2>
-            <span className="text-[11px] font-mono text-zinc-500">
-              ({counts.total})
-            </span>
-          </div>
+          <span className="text-[13px] font-bold text-[#f5f5f5]">批注清单</span>
 
-          {/* Scope toggle */}
-          <div className="inline-flex rounded-md bg-black/40 border border-white/10 p-0.5 text-[11px]">
+          {/* Scope Toggle */}
+          <div
+            role="group"
+            aria-label="范围切换"
+            className="inline-flex bg-[#101010] border border-[#333333] rounded-[4px] p-[2px]"
+          >
             <button
               type="button"
               onClick={() => onChangeScope('current')}
-              className={`px-2 py-0.5 rounded transition-colors ${
+              className={`px-2 py-[3px] text-[11px] rounded-[2px] transition-colors ${
                 scope === 'current'
-                  ? 'bg-white/12 text-zinc-100 font-medium'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-[#252525] text-[#f5f5f5] font-medium'
+                  : 'text-[#888888] hover:text-[#f5f5f5]'
               }`}
             >
               当前产物
@@ -116,10 +132,10 @@ export function RemarksSidebar({
             <button
               type="button"
               onClick={() => onChangeScope('all')}
-              className={`px-2 py-0.5 rounded transition-colors ${
+              className={`px-2 py-[3px] text-[11px] rounded-[2px] transition-colors ${
                 scope === 'all'
-                  ? 'bg-white/12 text-zinc-100 font-medium'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-[#252525] text-[#f5f5f5] font-medium'
+                  : 'text-[#888888] hover:text-[#f5f5f5]'
               }`}
             >
               全部
@@ -127,8 +143,12 @@ export function RemarksSidebar({
           </div>
         </div>
 
-        {/* Status Filter Pills */}
-        <div className="flex items-center gap-1 flex-wrap">
+        {/* 4-Column Status Tabs */}
+        <div
+          role="tablist"
+          aria-label="状态筛选"
+          className="grid grid-cols-4 gap-1"
+        >
           {FILTER_TABS.map((tab) => {
             const active = statusFilter === tab.value;
             const tabCount = countForFilter(tab.value);
@@ -136,15 +156,21 @@ export function RemarksSidebar({
               <button
                 key={tab.value}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => onChangeStatusFilter(tab.value)}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                className={`flex items-center justify-center gap-1 py-[5px] px-1 text-[11px] rounded-[4px] border transition-colors ${
                   active
-                    ? 'bg-indigo-500/20 text-indigo-200 border-indigo-500/40'
-                    : 'bg-white/[0.03] text-zinc-400 border-white/8 hover:text-zinc-200 hover:bg-white/[0.06]'
+                    ? 'bg-[#252525] border-[#555555] text-[#ffffff] font-semibold'
+                    : 'bg-[#101010] border-[#333333] text-[#888888] hover:text-[#f5f5f5]'
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className="font-mono text-[10px] opacity-75">
+                <span
+                  className={`text-[10px] ${
+                    active ? 'text-[#f5f5f5]' : 'text-[#777777]'
+                  }`}
+                >
                   {tabCount}
                 </span>
               </button>
@@ -153,37 +179,37 @@ export function RemarksSidebar({
         </div>
       </div>
 
-      {/* Sidebar Body (4 States: Loading / Error / Empty / Normal) */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5">
+      {/* Annotation Cards List (4 States: Loading / Error / Empty / Normal) */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-[14px] py-3 flex flex-col gap-2.5">
         {state.status === 'loading' && (
-          <div className="space-y-2.5" aria-label="正在加载批注">
+          <div className="flex flex-col gap-2.5" aria-label="正在加载批注">
             {[0, 1, 2].map((idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-white/8 bg-[#151822] p-3 space-y-2 animate-pulse"
+                className="rounded-[8px] border border-[#333333] bg-[#101010] p-3 space-y-2 animate-pulse"
               >
-                <div className="flex items-center gap-2">
-                  <div className="h-4 w-8 rounded bg-white/10" />
-                  <div className="h-4 w-14 rounded bg-white/10" />
-                  <div className="h-4 w-10 rounded bg-white/10" />
+                <div className="flex items-center gap-1.5">
+                  <div className="h-4 w-8 rounded-[10px] bg-[#252525]" />
+                  <div className="h-4 w-10 rounded-[3px] bg-[#252525]" />
+                  <div className="h-4 w-10 rounded-[3px] bg-[#252525]" />
                 </div>
-                <div className="h-3 w-3/4 rounded bg-white/10" />
-                <div className="h-10 w-full rounded bg-white/5" />
+                <div className="h-3 w-3/4 rounded-[3px] bg-[#252525]" />
+                <div className="h-10 w-full rounded-[4px] bg-[#252525]" />
               </div>
             ))}
           </div>
         )}
 
         {state.status === 'error' && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-4 text-center space-y-2.5">
-            <AlertTriangle className="w-6 h-6 text-rose-400 mx-auto" />
-            <p className="text-xs text-rose-200 leading-relaxed">
+          <div className="rounded-[8px] border border-[#b85c5c] bg-[#101010] p-4 text-center space-y-2.5">
+            <AlertTriangle className="w-5 h-5 text-[#f3b2b2] mx-auto" />
+            <p className="text-[12px] text-[#f3b2b2] leading-relaxed">
               {state.message}
             </p>
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 transition-colors"
+              className="ars-btn-secondary mx-auto"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>重试加载</span>
@@ -192,14 +218,14 @@ export function RemarksSidebar({
         )}
 
         {state.status === 'ready' && visibleRemarks.length === 0 && (
-          <div className="rounded-xl border border-dashed border-white/10 bg-black/20 p-6 text-center space-y-2">
-            <Inbox className="w-7 h-7 text-zinc-600 mx-auto" />
-            <p className="text-xs font-medium text-zinc-300">
+          <div className="rounded-[8px] border border-dashed border-[#444444] bg-[#101010] p-6 text-center space-y-2">
+            <Inbox className="w-6 h-6 text-[#777777] mx-auto" strokeWidth={1.5} />
+            <p className="text-[12px] font-medium text-[#f5f5f5]">
               当前筛选下暂无批注
             </p>
-            <p className="text-[11px] text-zinc-500 leading-relaxed">
-              按 <kbd className="px-1 rounded bg-white/10 font-mono">C</kbd> 点选或{' '}
-              <kbd className="px-1 rounded bg-white/10 font-mono">R</kbd> 框选页面/图片区域即可创建批注。
+            <p className="text-[11px] text-[#888888] leading-[1.55]">
+              按 <kbd className="ars-kbd">C</kbd> 点选元素或{' '}
+              <kbd className="ars-kbd">R</kbd> 框选区域，即可快速创建批注。
             </p>
           </div>
         )}

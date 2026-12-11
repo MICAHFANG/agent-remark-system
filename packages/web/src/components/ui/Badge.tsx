@@ -25,35 +25,35 @@ export interface BadgeProps {
 }
 
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
-  neutral: 'bg-zinc-800/80 text-zinc-300 border-zinc-700/70',
-  open: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  in_progress: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-  resolved: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  dismissed: 'bg-zinc-800/60 text-zinc-400 border-zinc-700/50',
-  blocker: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
-  normal: 'bg-zinc-800/80 text-zinc-300 border-zinc-700/70',
-  nit: 'bg-zinc-800/50 text-zinc-400 border-zinc-700/50',
-  accent: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
-  code: 'bg-zinc-900 text-zinc-300 border-zinc-700/80 font-mono',
+  neutral: 'bg-[#252525] text-[#f5f5f5] border-[#333333]',
+  open: 'bg-[#252525] text-[#f5f5f5] border-[#555555]',
+  in_progress: 'bg-[#252525] text-[#f5f5f5] border-[#444444]',
+  resolved: 'bg-[#252525] text-[#6cc794] border-[#16884c]/70',
+  dismissed: 'bg-[#111111] text-[#888888] border-[#333333]',
+  blocker: 'bg-[#252525] text-[#f3b2b2] border-[#b85c5c]',
+  normal: 'bg-[#252525] text-[#f5f5f5] border-[#555555]',
+  nit: 'bg-[#252525] text-[#888888] border-[#333333]',
+  accent: 'bg-[#000000] text-[#ffffff] border-[#f5f5f5]',
+  code: 'bg-[#252525] text-[#f5f5f5] border-[#333333] ars-font-dot',
 };
 
 const DOT_CLASSES: Record<BadgeVariant, string> = {
-  neutral: 'bg-zinc-400',
-  open: 'bg-amber-400',
-  in_progress: 'bg-sky-400',
-  resolved: 'bg-emerald-400',
-  dismissed: 'bg-zinc-500',
-  blocker: 'bg-rose-400',
-  normal: 'bg-zinc-400',
-  nit: 'bg-zinc-500',
-  accent: 'bg-indigo-400',
-  code: 'bg-indigo-400',
+  neutral: 'bg-[#888888]',
+  open: 'bg-[#f5f5f5]',
+  in_progress: 'bg-[#888888]',
+  resolved: 'bg-[#16884c]',
+  dismissed: 'bg-[#777777]',
+  blocker: 'bg-[#b85c5c]',
+  normal: 'bg-[#f5f5f5]',
+  nit: 'bg-[#777777]',
+  accent: 'bg-[#ffffff]',
+  code: 'bg-[#888888]',
 };
 
 const SIZE_CLASSES: Record<BadgeSize, string> = {
-  xs: 'text-[10px] leading-none px-1.5 py-0.5 gap-1 rounded',
-  sm: 'text-[11px] leading-none px-2 py-1 gap-1.5 rounded-md',
-  md: 'text-xs leading-none px-2.5 py-1.5 gap-1.5 rounded-md',
+  xs: 'text-[10px] leading-[1.2] px-1.5 py-[2px] gap-1 rounded-[3px]',
+  sm: 'text-[11px] leading-[1.2] px-2 py-1 gap-1.5 rounded-[4px]',
+  md: 'text-[12px] leading-[1.2] px-2.5 py-1.5 gap-1.5 rounded-[4px]',
 };
 
 export function Badge({

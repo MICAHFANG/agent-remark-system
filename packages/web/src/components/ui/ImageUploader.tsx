@@ -80,7 +80,7 @@ export function ImageUploader({
     onChange(items.filter((item) => item.id !== id));
   };
 
-  const thumbSize = size === 'sm' ? 'w-12 h-12' : 'w-16 h-16';
+  const thumbSize = size === 'sm' ? 'w-7 h-7' : 'w-11 h-11';
 
   return (
     <div
@@ -102,10 +102,11 @@ export function ImageUploader({
           void appendFiles(files);
         }
       }}
-      className={`rounded-lg border border-dashed transition-colors p-2 ${
+      title="支持 ⌘V 粘贴或拖入参考图"
+      className={`rounded-[4px] border border-dashed px-2 py-1.5 transition-colors ${
         dragging
-          ? 'border-indigo-400 bg-indigo-500/10'
-          : 'border-white/15 bg-black/25 hover:border-white/25'
+          ? 'border-[#f5f5f5] bg-[#252525]'
+          : 'border-[#555555] bg-[#252525] hover:border-[#888888]'
       }`}
     >
       <input
@@ -121,44 +122,53 @@ export function ImageUploader({
         }}
       />
 
-      <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-        <span className="inline-flex items-center gap-1.5">
-          <Paperclip className="w-3 h-3 text-zinc-500" />
-          <span>
-            {label} ({items.length}/{maxFiles}) · 支持 ⌘V 粘贴或拖拽
-          </span>
-        </span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] text-[#f5f5f5]">
+            <Paperclip className="w-3 h-3 text-[#888888] shrink-0" />
+            <span className="truncate">
+              {label} ({items.length}/{maxFiles})
+            </span>
+          </div>
+          <div className="text-[10px] text-[#777777] mt-0.5">
+            支持 ⌘V 粘贴 / 拖入参考图
+          </div>
+        </div>
         {items.length < maxFiles && (
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/8 hover:bg-white/15 text-zinc-200 transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-[3px] bg-[#050505] hover:bg-[#111111] border border-[#555555] text-[11px] text-[#f5f5f5] transition-colors shrink-0"
           >
             <ImagePlus className="w-3 h-3" />
-            <span>选择图片</span>
+            <span>选择</span>
           </button>
         )}
       </div>
 
       {items.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           {items.map((item) => (
             <div
               key={item.id}
-              className={`relative group ${thumbSize} rounded-md overflow-hidden border border-white/15 bg-zinc-900`}
+              className="inline-flex items-center gap-1.5 pr-1 py-0.5 pl-0.5 rounded-[3px] bg-[#111111] border border-[#333333] max-w-full"
             >
               <img
                 src={item.dataUrl}
                 alt={item.filename}
-                className="w-full h-full object-cover"
+                className={`${thumbSize} rounded-[2px] object-cover border border-[#222222] shrink-0`}
               />
+              <span className="text-[10px] text-[#888888] max-w-[100px] truncate">
+                {item.filename}
+              </span>
               <button
                 type="button"
                 onClick={() => removeItem(item.id)}
                 aria-label={`移除 ${item.filename}`}
-                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 text-zinc-200 hover:bg-rose-600 flex items-center justify-center opacity-85 group-hover:opacity-100 transition-opacity"
+                title="移除参考图"
+                className="p-0.5 rounded-[2px] text-[#888888] hover:text-[#f3b2b2] transition-colors shrink-0"
               >
-                <X className="w-2.5 h-2.5" />
+                <X className="w-3 h-3" />
               </button>
             </div>
           ))}
