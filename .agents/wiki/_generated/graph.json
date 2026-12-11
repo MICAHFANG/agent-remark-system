@@ -1,0 +1,1274 @@
+{
+  "generatedAt": "2026-12-11T01:24:20.844Z",
+  "parser": "typescript-5.9.3",
+  "totalFiles": 44,
+  "importedBy": {
+    "packages/cli/src/cli.ts": [
+      "packages/cli/src/bin.ts"
+    ],
+    "packages/core/src/errors.ts": [
+      "packages/core/src/attachments.ts",
+      "packages/core/src/index.ts",
+      "packages/core/src/repository.ts",
+      "packages/core/src/workspace.ts"
+    ],
+    "packages/core/src/types.ts": [
+      "packages/core/src/attachments.ts",
+      "packages/core/src/db.ts",
+      "packages/core/src/exporter.ts",
+      "packages/core/src/index.ts",
+      "packages/core/src/repository.ts",
+      "packages/core/src/schema.ts",
+      "packages/core/src/workspace.ts"
+    ],
+    "packages/core/src/schema.ts": [
+      "packages/core/src/db.ts",
+      "packages/core/src/index.ts",
+      "packages/core/src/repository.ts"
+    ],
+    "packages/core/src/db.ts": [
+      "packages/core/src/index.ts",
+      "packages/core/src/repository.ts",
+      "packages/core/src/workspace.ts"
+    ],
+    "packages/core/src/attachments.ts": [
+      "packages/core/src/index.ts",
+      "packages/core/src/repository.ts"
+    ],
+    "packages/core/src/repository.ts": [
+      "packages/core/src/index.ts",
+      "packages/core/src/workspace.ts"
+    ],
+    "packages/core/src/workspace.ts": [
+      "packages/core/src/index.ts",
+      "packages/core/src/repository.ts"
+    ],
+    "packages/core/src/exporter.ts": [
+      "packages/core/src/index.ts"
+    ],
+    "packages/overlay/src/selector.ts": [
+      "packages/overlay/src/anchor.ts",
+      "packages/overlay/src/overlay-app.ts"
+    ],
+    "packages/overlay/src/types.ts": [
+      "packages/overlay/src/anchor.ts",
+      "packages/overlay/src/api.ts",
+      "packages/overlay/src/overlay-app.ts",
+      "packages/overlay/src/selector.ts"
+    ],
+    "packages/overlay/src/overlay-app.ts": [
+      "packages/overlay/src/index.ts"
+    ],
+    "packages/overlay/src/anchor.ts": [
+      "packages/overlay/src/overlay-app.ts"
+    ],
+    "packages/overlay/src/api.ts": [
+      "packages/overlay/src/overlay-app.ts"
+    ],
+    "packages/overlay/src/route.ts": [
+      "packages/overlay/src/overlay-app.ts"
+    ],
+    "packages/overlay/src/styles.ts": [
+      "packages/overlay/src/overlay-app.ts"
+    ],
+    "packages/server/src/proxy.ts": [
+      "packages/server/src/app.ts",
+      "packages/server/src/index.ts"
+    ],
+    "packages/server/src/static.ts": [
+      "packages/server/src/app.ts"
+    ],
+    "packages/server/src/uploads.ts": [
+      "packages/server/src/app.ts"
+    ],
+    "packages/server/src/app.ts": [
+      "packages/server/src/index.ts"
+    ],
+    "packages/web/src/components/EmbedScriptModal.tsx": [
+      "packages/web/src/App.tsx"
+    ],
+    "packages/web/src/components/ImageCanvasStage.tsx": [
+      "packages/web/src/App.tsx"
+    ],
+    "packages/web/src/components/LightboxModal.tsx": [
+      "packages/web/src/App.tsx"
+    ],
+    "packages/web/src/components/RemarksSidebar.tsx": [
+      "packages/web/src/App.tsx"
+    ],
+    "packages/web/src/components/TopCommandBar.tsx": [
+      "packages/web/src/App.tsx"
+    ],
+    "packages/web/src/components/ui/Toast.tsx": [
+      "packages/web/src/App.tsx"
+    ],
+    "packages/web/src/components/UploadImageTargetModal.tsx": [
+      "packages/web/src/App.tsx"
+    ],
+    "packages/web/src/components/WebStage.tsx": [
+      "packages/web/src/App.tsx"
+    ],
+    "packages/web/src/lib/api.ts": [
+      "packages/web/src/App.tsx",
+      "packages/web/src/components/ImageCanvasStage.tsx",
+      "packages/web/src/components/RemarkDetailCard.tsx"
+    ],
+    "packages/web/src/types/workbench.ts": [
+      "packages/web/src/App.tsx",
+      "packages/web/src/components/ImageCanvasStage.tsx",
+      "packages/web/src/components/LightboxModal.tsx",
+      "packages/web/src/components/RemarkDetailCard.tsx",
+      "packages/web/src/components/RemarksSidebar.tsx",
+      "packages/web/src/components/TopCommandBar.tsx",
+      "packages/web/src/components/WebStage.tsx",
+      "packages/web/src/components/ui/ImageUploader.tsx",
+      "packages/web/src/components/ui/Toast.tsx",
+      "packages/web/src/lib/files.ts",
+      "packages/web/src/lib/labels.ts"
+    ],
+    "packages/web/src/components/ui/Modal.tsx": [
+      "packages/web/src/components/EmbedScriptModal.tsx",
+      "packages/web/src/components/LightboxModal.tsx",
+      "packages/web/src/components/UploadImageTargetModal.tsx"
+    ],
+    "packages/web/src/lib/files.ts": [
+      "packages/web/src/components/ImageCanvasStage.tsx",
+      "packages/web/src/components/UploadImageTargetModal.tsx",
+      "packages/web/src/components/ui/ImageUploader.tsx"
+    ],
+    "packages/web/src/lib/labels.ts": [
+      "packages/web/src/components/ImageCanvasStage.tsx",
+      "packages/web/src/components/RemarkDetailCard.tsx",
+      "packages/web/src/components/RemarksSidebar.tsx",
+      "packages/web/src/components/TopCommandBar.tsx",
+      "packages/web/src/components/WebStage.tsx"
+    ],
+    "packages/web/src/components/ui/Badge.tsx": [
+      "packages/web/src/components/ImageCanvasStage.tsx",
+      "packages/web/src/components/RemarkDetailCard.tsx",
+      "packages/web/src/components/TopCommandBar.tsx",
+      "packages/web/src/components/WebStage.tsx"
+    ],
+    "packages/web/src/components/ui/ImageUploader.tsx": [
+      "packages/web/src/components/ImageCanvasStage.tsx"
+    ],
+    "packages/web/src/components/RemarkDetailCard.tsx": [
+      "packages/web/src/components/RemarksSidebar.tsx"
+    ],
+    "packages/web/src/App.tsx": [
+      "packages/web/src/main.tsx"
+    ]
+  },
+  "files": {
+    "packages/cli/src/bin.ts": {
+      "deps": [
+        "packages/cli/src/cli.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/cli/src/cli.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "runCli"
+      ]
+    },
+    "packages/core/src/attachments.ts": {
+      "deps": [
+        "packages/core/src/errors.ts",
+        "packages/core/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "SAFE_FILENAME_REGEX",
+        "assertSafeAttachmentFilename",
+        "resolveSafeAttachmentPath",
+        "sanitizeOriginalFilename",
+        "generateAttachmentFilename",
+        "detectImageMimeType",
+        "isAllowedImageMimeType",
+        "readImageDimensions",
+        "saveAttachmentFile",
+        "deleteAttachmentFile"
+      ]
+    },
+    "packages/core/src/db.ts": {
+      "deps": [
+        "packages/core/src/schema.ts",
+        "packages/core/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "openArsDb"
+      ]
+    },
+    "packages/core/src/errors.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/core/src/exporter.ts": {
+      "deps": [
+        "packages/core/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "buildExportPayload",
+        "formatRemarksJson",
+        "formatRemarksMarkdown",
+        "exportRemarks"
+      ]
+    },
+    "packages/core/src/index.ts": {
+      "deps": [
+        "packages/core/src/types.ts",
+        "packages/core/src/errors.ts",
+        "packages/core/src/schema.ts",
+        "packages/core/src/db.ts",
+        "packages/core/src/attachments.ts",
+        "packages/core/src/repository.ts",
+        "packages/core/src/workspace.ts",
+        "packages/core/src/exporter.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/core/src/repository.ts": {
+      "deps": [
+        "packages/core/src/attachments.ts",
+        "packages/core/src/db.ts",
+        "packages/core/src/errors.ts",
+        "packages/core/src/schema.ts",
+        "packages/core/src/types.ts",
+        "packages/core/src/workspace.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "createArsRepository",
+        "openArsWorkspace"
+      ]
+    },
+    "packages/core/src/schema.ts": {
+      "deps": [
+        "packages/core/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "metaTable",
+        "countersTable",
+        "targetsTable",
+        "remarksTable",
+        "attachmentsTable",
+        "arsSchema"
+      ]
+    },
+    "packages/core/src/types.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "SCHEMA_VERSION",
+        "MAX_ATTACHMENTS_PER_REMARK",
+        "ALLOWED_IMAGE_MIME_TYPES",
+        "TargetKindSchema",
+        "RemarkStatusSchema",
+        "RemarkCategorySchema",
+        "RemarkSeveritySchema",
+        "AnchorTypeSchema",
+        "AttachmentKindSchema",
+        "ExportFormatSchema",
+        "RemarkStatusFilterSchema",
+        "ALLOWED_STATUS_TRANSITIONS",
+        "canTransitionRemarkStatus",
+        "RectSchema",
+        "ViewportSchema",
+        "ScrollSchema",
+        "WebElementAnchorSchema",
+        "WebRegionAnchorSchema",
+        "WebPageAnchorSchema",
+        "ImagePointAnchorSchema",
+        "ImageRegionAnchorSchema",
+        "ImagePageAnchorSchema",
+        "AnchorSchema",
+        "deriveAnchorType",
+        "WebTargetMetaSchema",
+        "ImageTargetMetaSchema",
+        "TargetMetaSchema",
+        "MetaRecordSchema",
+        "TargetRecordSchema",
+        "AttachmentRecordSchema",
+        "RemarkRecordSchema",
+        "RemarkWithRelationsSchema",
+        "RemarkStatusCountsSchema",
+        "HealthResponseSchema",
+        "UpdateWorkspaceConfigRequestSchema",
+        "CreateTargetRequestSchema",
+        "UpdateTargetRequestSchema",
+        "TargetResponseSchema",
+        "TargetListResponseSchema",
+        "CreateRemarkRequestSchema",
+        "UpdateRemarkRequestSchema",
+        "ListRemarksQuerySchema",
+        "RemarkResponseSchema",
+        "RemarkListResponseSchema",
+        "ResolveRemarksRequestSchema",
+        "ResolveRemarksResponseSchema",
+        "AttachmentResponseSchema",
+        "ExportPayloadSchema",
+        "ApiErrorResponseSchema"
+      ]
+    },
+    "packages/core/src/workspace.ts": {
+      "deps": [
+        "packages/core/src/db.ts",
+        "packages/core/src/errors.ts",
+        "packages/core/src/repository.ts",
+        "packages/core/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "ARS_DIR_NAME",
+        "ARS_DB_FILENAME",
+        "ARS_ATTACHMENTS_DIR_NAME",
+        "getArsPaths",
+        "findArsRoot",
+        "requireArsRoot",
+        "initArsWorkspace"
+      ]
+    },
+    "packages/overlay/src/anchor.ts": {
+      "deps": [
+        "packages/overlay/src/selector.ts",
+        "packages/overlay/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "getViewportSnapshot",
+        "getScrollSnapshot",
+        "viewportRectToDocumentRect",
+        "createWebElementAnchor",
+        "createWebRegionAnchor",
+        "resolveRemarkPinRect"
+      ]
+    },
+    "packages/overlay/src/api.ts": {
+      "deps": [
+        "packages/overlay/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "resolveOverlayConfig"
+      ]
+    },
+    "packages/overlay/src/index.ts": {
+      "deps": [
+        "packages/overlay/src/overlay-app.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/overlay/src/overlay-app.ts": {
+      "deps": [
+        "packages/overlay/src/anchor.ts",
+        "packages/overlay/src/api.ts",
+        "packages/overlay/src/route.ts",
+        "packages/overlay/src/selector.ts",
+        "packages/overlay/src/styles.ts",
+        "packages/overlay/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "mountArsOverlay"
+      ]
+    },
+    "packages/overlay/src/route.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "normalizeRoute",
+        "getCurrentRoute",
+        "routesMatch",
+        "installRouteObserver"
+      ]
+    },
+    "packages/overlay/src/selector.ts": {
+      "deps": [
+        "packages/overlay/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "escapeCssIdent",
+        "isOverlayElement",
+        "buildCssSelector",
+        "buildFallbackSelectors",
+        "extractTextExcerpt",
+        "findSectionTitle",
+        "resolveElementByAnchor",
+        "sampleRegionContext"
+      ]
+    },
+    "packages/overlay/src/styles.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "OVERLAY_STYLES"
+      ]
+    },
+    "packages/overlay/src/types.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "AllowedImageMimeType",
+        "Anchor",
+        "AttachmentRecord",
+        "AttachmentResponse",
+        "CreateRemarkRequest",
+        "CreateTargetRequest",
+        "Rect",
+        "RemarkCategory",
+        "RemarkListResponse",
+        "RemarkResponse",
+        "RemarkSeverity",
+        "RemarkStatus",
+        "RemarkWithRelations",
+        "Scroll",
+        "TargetListResponse",
+        "TargetRecord",
+        "TargetResponse",
+        "UpdateRemarkRequest",
+        "Viewport",
+        "WebElementAnchor",
+        "WebPageAnchor",
+        "WebRegionAnchor",
+        "ALLOWED_IMAGE_MIME_TYPES",
+        "MAX_ATTACHMENTS_PER_REMARK",
+        "ARS_OVERLAY_ROOT_ID",
+        "DEFAULT_ARS_API_BASE",
+        "PENDING_FOCUS_STORAGE_KEY",
+        "REMARK_CATEGORIES",
+        "REMARK_SEVERITIES"
+      ]
+    },
+    "packages/overlay/vitest.config.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/server/src/app.ts": {
+      "deps": [
+        "packages/server/src/proxy.ts",
+        "packages/server/src/static.ts",
+        "packages/server/src/uploads.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "createArsApp"
+      ]
+    },
+    "packages/server/src/index.ts": {
+      "deps": [
+        "packages/server/src/app.ts",
+        "packages/server/src/proxy.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "DEFAULT_SERVER_PORT",
+        "DEFAULT_PROXY_PORT",
+        "startArsServer",
+        "createArsApp",
+        "createProxyServer",
+        "buildOverlayScriptTag",
+        "injectOverlayScript",
+        "stripFrameAncestorsFromCsp",
+        "renderProxyErrorPage",
+        "CreateArsAppOptions",
+        "CreateProxyServerOptions",
+        "ArsProxyServer",
+        "ProxyController"
+      ]
+    },
+    "packages/server/src/proxy.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "buildOverlayScriptTag",
+        "injectOverlayScript",
+        "stripFrameAncestorsFromCsp",
+        "renderProxyErrorPage",
+        "createProxyServer"
+      ]
+    },
+    "packages/server/src/static.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "getDefaultOverlayBundlePath",
+        "getDefaultWebDistDir",
+        "serveOverlayBundle",
+        "serveWebSpa"
+      ]
+    },
+    "packages/server/src/uploads.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "MAX_UPLOAD_BYTES",
+        "DataUrlUploadSchema",
+        "InlineAttachmentInputSchema",
+        "resolveValidatedImageMime",
+        "parseDataUrlImage",
+        "parseImageUploadRequest",
+        "readSafeAttachmentFile",
+        "readRegisteredTargetImageFile"
+      ]
+    },
+    "packages/web/src/App.tsx": {
+      "deps": [
+        "packages/web/src/components/EmbedScriptModal.tsx",
+        "packages/web/src/components/ImageCanvasStage.tsx",
+        "packages/web/src/components/LightboxModal.tsx",
+        "packages/web/src/components/RemarksSidebar.tsx",
+        "packages/web/src/components/TopCommandBar.tsx",
+        "packages/web/src/components/ui/Toast.tsx",
+        "packages/web/src/components/UploadImageTargetModal.tsx",
+        "packages/web/src/components/WebStage.tsx",
+        "packages/web/src/lib/api.ts",
+        "packages/web/src/types/workbench.ts"
+      ],
+      "components": [
+        {
+          "name": "App",
+          "props": []
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/EmbedScriptModal.tsx": {
+      "deps": [
+        "packages/web/src/components/ui/Modal.tsx"
+      ],
+      "components": [
+        {
+          "name": "EmbedScriptModal",
+          "props": [
+            {
+              "name": "open",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "onClose",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "apiOrigin",
+              "optional": false,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/ImageCanvasStage.tsx": {
+      "deps": [
+        "packages/web/src/lib/api.ts",
+        "packages/web/src/lib/files.ts",
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/ui/Badge.tsx",
+        "packages/web/src/components/ui/ImageUploader.tsx"
+      ],
+      "components": [
+        {
+          "name": "ImageCanvasStage",
+          "props": [
+            {
+              "name": "target",
+              "optional": false,
+              "type": "TargetRecord | null"
+            },
+            {
+              "name": "remarks",
+              "optional": false,
+              "type": "RemarkWithRelations[]"
+            },
+            {
+              "name": "annotationMode",
+              "optional": false,
+              "type": "AnnotationMode"
+            },
+            {
+              "name": "showPins",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "selectedRemarkId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "focusRequest",
+              "optional": false,
+              "type": "{ remarkId: string; nonce: number } | null"
+            },
+            {
+              "name": "onSelectRemark",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onRemarkCreated",
+              "optional": false,
+              "type": "(remarkId: string) => Promise<void>"
+            },
+            {
+              "name": "onUploadNewImageTarget",
+              "optional": false,
+              "type": "(file: File) => Promise<void>"
+            },
+            {
+              "name": "onNotify",
+              "optional": false,
+              "type": "(variant: 'info' | 'success' | 'error', message: string) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/LightboxModal.tsx": {
+      "deps": [
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/ui/Modal.tsx"
+      ],
+      "components": [
+        {
+          "name": "LightboxModal",
+          "props": [
+            {
+              "name": "image",
+              "optional": false,
+              "type": "LightboxImage | null"
+            },
+            {
+              "name": "onClose",
+              "optional": false,
+              "type": "() => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/RemarkDetailCard.tsx": {
+      "deps": [
+        "packages/web/src/lib/api.ts",
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/ui/Badge.tsx"
+      ],
+      "components": [
+        {
+          "name": "RemarkDetailCard",
+          "props": [
+            {
+              "name": "remark",
+              "optional": false,
+              "type": "RemarkWithRelations"
+            },
+            {
+              "name": "variant",
+              "optional": true,
+              "type": "'sidebar' | 'popover'"
+            },
+            {
+              "name": "selected",
+              "optional": true,
+              "type": "boolean"
+            },
+            {
+              "name": "busy",
+              "optional": true,
+              "type": "boolean"
+            },
+            {
+              "name": "onSelect",
+              "optional": true,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onTransitionStatus",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations, nextStatus: RemarkStatus) => void"
+            },
+            {
+              "name": "onDelete",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onOpenLightbox",
+              "optional": false,
+              "type": "(image: LightboxImage) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/RemarksSidebar.tsx": {
+      "deps": [
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/RemarkDetailCard.tsx"
+      ],
+      "components": [
+        {
+          "name": "RemarksSidebar",
+          "props": [
+            {
+              "name": "state",
+              "optional": false,
+              "type": "WorkbenchRemarksState"
+            },
+            {
+              "name": "counts",
+              "optional": false,
+              "type": "RemarkStatusCounts"
+            },
+            {
+              "name": "statusFilter",
+              "optional": false,
+              "type": "RemarkStatusFilter"
+            },
+            {
+              "name": "onChangeStatusFilter",
+              "optional": false,
+              "type": "(next: RemarkStatusFilter) => void"
+            },
+            {
+              "name": "scope",
+              "optional": false,
+              "type": "SidebarScope"
+            },
+            {
+              "name": "onChangeScope",
+              "optional": false,
+              "type": "(next: SidebarScope) => void"
+            },
+            {
+              "name": "activeTargetId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "selectedRemarkId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "busyRemarkIds",
+              "optional": false,
+              "type": "ReadonlySet<string>"
+            },
+            {
+              "name": "onSelectRemark",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onTransitionStatus",
+              "optional": false,
+              "type": "( remark: RemarkWithRelations, nextStatus: RemarkStatus, ) => void"
+            },
+            {
+              "name": "onDeleteRemark",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onOpenLightbox",
+              "optional": false,
+              "type": "(image: LightboxImage) => void"
+            },
+            {
+              "name": "onRetry",
+              "optional": false,
+              "type": "() => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/TopCommandBar.tsx": {
+      "deps": [
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/ui/Badge.tsx"
+      ],
+      "components": [
+        {
+          "name": "TopCommandBar",
+          "props": [
+            {
+              "name": "health",
+              "optional": false,
+              "type": "HealthResponse | null"
+            },
+            {
+              "name": "targets",
+              "optional": false,
+              "type": "TargetRecord[]"
+            },
+            {
+              "name": "selection",
+              "optional": false,
+              "type": "StageSelection"
+            },
+            {
+              "name": "onSelectStage",
+              "optional": false,
+              "type": "(next: StageSelection) => void"
+            },
+            {
+              "name": "onDeleteImageTarget",
+              "optional": false,
+              "type": "(target: TargetRecord) => void"
+            },
+            {
+              "name": "onOpenUploadModal",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onUpdateTargetUrl",
+              "optional": false,
+              "type": "(nextUrl: string | null) => Promise<void>"
+            },
+            {
+              "name": "annotationMode",
+              "optional": false,
+              "type": "AnnotationMode"
+            },
+            {
+              "name": "onChangeMode",
+              "optional": false,
+              "type": "(mode: AnnotationMode) => void"
+            },
+            {
+              "name": "showPins",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "onTogglePins",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onCopyForAgent",
+              "optional": false,
+              "type": "(mode: 'bundle' | 'command' | 'markdown') => Promise<void>"
+            },
+            {
+              "name": "onOpenEmbedModal",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "proxyReachable",
+              "optional": false,
+              "type": "'unknown' | 'online' | 'offline'"
+            },
+            {
+              "name": "openCount",
+              "optional": false,
+              "type": "number"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/UploadImageTargetModal.tsx": {
+      "deps": [
+        "packages/web/src/lib/files.ts",
+        "packages/web/src/components/ui/Modal.tsx"
+      ],
+      "components": [
+        {
+          "name": "UploadImageTargetModal",
+          "props": [
+            {
+              "name": "open",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "onClose",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onUploadFile",
+              "optional": false,
+              "type": "(file: File, title?: string) => Promise<void>"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/WebStage.tsx": {
+      "deps": [
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/ui/Badge.tsx"
+      ],
+      "components": [
+        {
+          "name": "WebStage",
+          "props": [
+            {
+              "name": "iframeRef",
+              "optional": false,
+              "type": "RefObject<HTMLIFrameElement | null>"
+            },
+            {
+              "name": "targetUrl",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "proxyUrl",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "currentRoute",
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "name": "overlayReady",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "proxyReachable",
+              "optional": false,
+              "type": "'unknown' | 'online' | 'offline'"
+            },
+            {
+              "name": "onConfigureTargetUrl",
+              "optional": false,
+              "type": "(url: string) => Promise<void>"
+            },
+            {
+              "name": "onRefresh",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onIframeLoad",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onIframeError",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "reloadKey",
+              "optional": false,
+              "type": "number"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/ui/Badge.tsx": {
+      "deps": [],
+      "components": [
+        {
+          "name": "Badge",
+          "props": [
+            {
+              "name": "children",
+              "optional": false,
+              "type": "ReactNode"
+            },
+            {
+              "name": "variant",
+              "optional": true,
+              "type": "BadgeVariant"
+            },
+            {
+              "name": "size",
+              "optional": true,
+              "type": "BadgeSize"
+            },
+            {
+              "name": "dot",
+              "optional": true,
+              "type": "boolean"
+            },
+            {
+              "name": "icon",
+              "optional": true,
+              "type": "ReactNode"
+            },
+            {
+              "name": "className",
+              "optional": true,
+              "type": "string"
+            },
+            {
+              "name": "title",
+              "optional": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/ui/ImageUploader.tsx": {
+      "deps": [
+        "packages/web/src/lib/files.ts",
+        "packages/web/src/types/workbench.ts"
+      ],
+      "components": [
+        {
+          "name": "ImageUploader",
+          "props": [
+            {
+              "name": "items",
+              "optional": false,
+              "type": "DraftImageAttachment[]"
+            },
+            {
+              "name": "onChange",
+              "optional": false,
+              "type": "(next: DraftImageAttachment[]) => void"
+            },
+            {
+              "name": "onError",
+              "optional": true,
+              "type": "(message: string) => void"
+            },
+            {
+              "name": "maxFiles",
+              "optional": true,
+              "type": "number"
+            },
+            {
+              "name": "size",
+              "optional": true,
+              "type": "'sm' | 'md'"
+            },
+            {
+              "name": "enableGlobalPaste",
+              "optional": true,
+              "type": "boolean"
+            },
+            {
+              "name": "label",
+              "optional": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/ui/Modal.tsx": {
+      "deps": [],
+      "components": [
+        {
+          "name": "Modal",
+          "props": [
+            {
+              "name": "open",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "onClose",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "title",
+              "optional": true,
+              "type": "string"
+            },
+            {
+              "name": "subtitle",
+              "optional": true,
+              "type": "string"
+            },
+            {
+              "name": "size",
+              "optional": true,
+              "type": "ModalSize"
+            },
+            {
+              "name": "children",
+              "optional": false,
+              "type": "ReactNode"
+            },
+            {
+              "name": "footer",
+              "optional": true,
+              "type": "ReactNode"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/ui/Toast.tsx": {
+      "deps": [
+        "packages/web/src/types/workbench.ts"
+      ],
+      "components": [
+        {
+          "name": "ToastStack",
+          "props": [
+            {
+              "name": "toasts",
+              "optional": false,
+              "type": "ToastItem[]"
+            },
+            {
+              "name": "onDismiss",
+              "optional": false,
+              "type": "(id: string) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/lib/api.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "getHealth",
+        "updateConfig",
+        "listTargets",
+        "deleteTarget",
+        "uploadImageTarget",
+        "listRemarks",
+        "createRemark",
+        "updateRemark",
+        "deleteRemark",
+        "uploadRemarkAttachment",
+        "deleteAttachment",
+        "exportRemarksMarkdown",
+        "getTargetFileUrl",
+        "getAttachmentFileUrl",
+        "resolveProxyUrl"
+      ]
+    },
+    "packages/web/src/lib/files.ts": {
+      "deps": [
+        "packages/web/src/types/workbench.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "isAllowedImageFile",
+        "inferMimeType",
+        "readFileAsDataUrl",
+        "filesToDraftAttachments",
+        "extractImageFilesFromClipboard",
+        "extractImageFilesFromDataTransfer"
+      ]
+    },
+    "packages/web/src/lib/labels.ts": {
+      "deps": [
+        "packages/web/src/types/workbench.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "STATUS_META",
+        "FILTER_TABS",
+        "CATEGORY_OPTIONS",
+        "CATEGORY_LABEL",
+        "SEVERITY_OPTIONS",
+        "SEVERITY_META",
+        "VIEWPORT_PRESETS",
+        "formatAnchorSummary",
+        "extractWorkspaceName"
+      ]
+    },
+    "packages/web/src/main.tsx": {
+      "deps": [
+        "packages/web/src/App.tsx"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/types/workbench.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/vite.config.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": []
+    }
+  }
+}
