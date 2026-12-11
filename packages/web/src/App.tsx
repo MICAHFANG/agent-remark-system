@@ -15,6 +15,7 @@ import { RemarksSidebar } from './components/RemarksSidebar';
 import { TopCommandBar } from './components/TopCommandBar';
 import { ToastStack } from './components/ui/Toast';
 import { UploadImageTargetModal } from './components/UploadImageTargetModal';
+import { VideoReviewStage } from './components/video/VideoReviewStage';
 import { WebStage } from './components/WebStage';
 import {
   deleteRemark,
@@ -28,9 +29,14 @@ import {
   updateRemark,
   uploadImageTarget,
 } from './lib/api';
+import {
+  getVideoAnchorSegmentId,
+  getVideoAnchorTimeMs,
+} from './lib/labels';
 import type {
   AnnotationMode,
   AsyncResource,
+  FocusRequest,
   LightboxImage,
   OverlayMessage,
   SidebarScope,
@@ -40,6 +46,8 @@ import type {
   WorkbenchRemarksState,
 } from './types/workbench';
 
+import { isTypingTargetElement } from './components/video/video-utils';
+
 const EMPTY_COUNTS: RemarkStatusCounts = {
   open: 0,
   in_progress: 0,
@@ -47,16 +55,6 @@ const EMPTY_COUNTS: RemarkStatusCounts = {
   dismissed: 0,
   total: 0,
 };
-
-function isTypingElement(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.tagName === 'INPUT' ||
-      target.tagName === 'TEXTAREA' ||
-      target.tagName === 'SELECT' ||
-      target.isContentEditable)
-  );
-}
 
 export function App() {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -79,10 +77,10 @@ export function App() {
   const [statusFilter, setStatusFilter] = useState<RemarkStatusFilter>('all');
   const [scope, setScope] = useState<SidebarScope>('current');
   const [selectedRemarkId, setSelectedRemarkId] = useState<string | null>(null);
-  const [imageFocusRequest, setImageFocusRequest] = useState<{
-    remarkId: string;
-    nonce: number;
-  } | null>(null);
+  const [imageFocusRequest, setImageFocusRequest] =
+    useState<FocusRequest | null>(null);
+  const [videoFocusRequest, setVideoFocusRequest] =
+    useState<FocusRequest | null>(null);
 
   const [currentRoute, setCurrentRoute] = useState('/');
   const [overlayReady, setOverlayReady] = useState(false);
@@ -163,6 +161,48 @@ export function App() {
     void refreshWorkspace();
   }, [refreshWorkspace]);
 
+  // Silent background polling & focus refresh so Agent `ars resolve --note`
+  // or `ars import-videos` updates appear automatically in the workbench.
+  useEffect(() => {
+    const sync = async (includeTargets: boolean) => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        if (includeTargets) {
+          const [h, t, r] = await Promise.all([
+            getHealth(),
+            listTargets(),
+            listRemarks({ status: 'all' }),
+          ]);
+          setBootState((prev) =>
+            prev.status === 'ready'
+              ? { status: 'ready', data: { health: h, targets: t.targets } }
+              : prev,
+          );
+          setRemarksState({ status: 'ready', data: r.remarks });
+          setCounts(r.counts);
+        } else {
+          const r = await listRemarks({ status: 'all' });
+          setRemarksState({ status: 'ready', data: r.remarks });
+          setCounts(r.counts);
+        }
+      } catch {
+        // Silent background sync
+      }
+    };
+    const timer = window.setInterval(() => void sync(false), 5000);
+    const onFocus = () => void sync(true);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void sync(true);
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+
   const health = bootState.status === 'ready' ? bootState.data.health : null;
   const targets = useMemo(
     () => (bootState.status === 'ready' ? bootState.data.targets : []),
@@ -175,13 +215,29 @@ export function App() {
   );
 
   const activeTargetId = useMemo(() => {
-    if (selection.kind === 'image') return selection.targetId || null;
+    if (selection.kind === 'image' || selection.kind === 'video') {
+      return selection.targetId || null;
+    }
     return targets.find((t) => t.kind === 'web')?.id ?? null;
   }, [selection, targets]);
 
   const activeImageTarget = useMemo(() => {
     if (selection.kind !== 'image') return null;
-    return targets.find((t) => t.id === selection.targetId) ?? null;
+    return targets.find((t) => t.kind === 'image' && t.id === selection.targetId) ?? null;
+  }, [selection, targets]);
+
+  const activeVideoTarget = useMemo(() => {
+    if (selection.kind !== 'video') return null;
+    return targets.find((t) => t.kind === 'video' && t.id === selection.targetId) ?? null;
+  }, [selection, targets]);
+
+  // If user is on empty video stage and a video target is imported via CLI, auto-select it
+  useEffect(() => {
+    if (selection.kind !== 'video' || selection.targetId) return;
+    const firstVideo = targets.find((t) => t.kind === 'video');
+    if (firstVideo) {
+      setSelection({ kind: 'video', targetId: firstVideo.id });
+    }
   }, [selection, targets]);
 
   const handleChangeMode = useCallback(
@@ -217,7 +273,7 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTypingElement(event.target)) return;
+      if (isTypingTargetElement(event.target)) return;
       if (embedModalOpen || uploadModalOpen || lightboxImage) return;
 
       const key = event.key.toLowerCase();
@@ -227,7 +283,11 @@ export function App() {
         handleChangeMode(nextMode);
         pushToast(
           'info',
-          nextMode === 'element' ? '已切换：点选元素' : '已切换：浏览模式',
+          nextMode === 'element'
+            ? selection.kind === 'video'
+              ? '已切换：画面打点'
+              : '已切换：点选元素'
+            : '已切换：浏览模式',
         );
       } else if (key === 'r') {
         event.preventDefault();
@@ -235,7 +295,11 @@ export function App() {
         handleChangeMode(nextMode);
         pushToast(
           'info',
-          nextMode === 'region' ? '已切换：框选区域' : '已切换：浏览模式',
+          nextMode === 'region'
+            ? selection.kind === 'video'
+              ? '已切换：框选画面'
+              : '已切换：框选区域'
+            : '已切换：浏览模式',
         );
       } else if (key === 'h') {
         event.preventDefault();
@@ -255,6 +319,7 @@ export function App() {
     handleTogglePins,
     lightboxImage,
     pushToast,
+    selection.kind,
     uploadModalOpen,
   ]);
 
@@ -377,9 +442,45 @@ export function App() {
     }
   };
 
+  const handleDeleteVideoTarget = async (target: TargetRecord) => {
+    try {
+      await deleteTarget(target.id);
+      if (selection.kind === 'video' && selection.targetId === target.id) {
+        const nextVideo = targets.find(
+          (t) => t.kind === 'video' && t.id !== target.id,
+        );
+        setSelection({
+          kind: 'video',
+          targetId: nextVideo ? nextVideo.id : '',
+        });
+      }
+      await refreshWorkspace();
+      pushToast('info', `已删除视频「${target.title}」`);
+    } catch (err) {
+      pushToast(
+        'error',
+        err instanceof Error ? err.message : '删除视频失败',
+      );
+    }
+  };
+
   const handleSelectRemark = (remark: RemarkWithRelations) => {
     setSelectedRemarkId(remark.id);
     const targetKind = remark.target?.kind;
+    const isVideoRemark =
+      targetKind === 'video' || remark.anchor.kind.startsWith('video-');
+
+    if (isVideoRemark) {
+      setSelection({ kind: 'video', targetId: remark.targetId });
+      setVideoFocusRequest({
+        remarkId: remark.id,
+        nonce: Date.now(),
+        timeMs: getVideoAnchorTimeMs(remark.anchor) ?? undefined,
+        segmentId: getVideoAnchorSegmentId(remark.anchor),
+      });
+      return;
+    }
+
     const isImageRemark =
       targetKind === 'image' || remark.anchor.kind.startsWith('image-');
 
@@ -492,15 +593,18 @@ export function App() {
       }
 
       const openCount = payload?.count ?? counts.open;
+      const diffCount = payload?.transcriptDiffs?.length ?? 0;
       const text =
-        openCount === 0
+        openCount === 0 && diffCount === 0
           ? '当前没有待处理的 ARS 批注。如需全量核对可运行 `ars pull --status all`。'
-          : `请根据以下 ${openCount} 条 ARS 可视化批注修改代码（如需最新附件路径请运行 \`ars pull --status open\`，若有参考图请使用 \`read_file\` 查看附件绝对路径，修复后执行 \`ars resolve <seq_no...> --note "<修复说明>"\`）：\n\n${markdown}`;
+          : `请根据以下 ${openCount} 条 ARS 可视化批注${diffCount > 0 ? `及 ${diffCount} 条文稿改字差异` : ''}处理修改（如需最新附件路径请运行 \`ars pull --status open\`，若有参考图或视频截帧快照请使用 \`read_file\` 查看附件绝对路径，修复后执行 \`ars resolve <seq_no...> --note "<修复说明>"\`）：\n\n${markdown}`;
 
       await navigator.clipboard.writeText(text);
       pushToast(
         'success',
-        `已复制 ${openCount} 条结构化批注与定位信息，可直接粘贴给 Agent`,
+        diffCount > 0
+          ? `已复制 ${openCount} 条批注与 ${diffCount} 条文稿修改，可直接粘贴给 Agent`
+          : `已复制 ${openCount} 条结构化批注与定位信息，可直接粘贴给 Agent`,
       );
     } catch (err) {
       pushToast(
@@ -569,6 +673,7 @@ export function App() {
           }
         }}
         onDeleteImageTarget={(t) => void handleDeleteImageTarget(t)}
+        onDeleteVideoTarget={(t) => void handleDeleteVideoTarget(t)}
         onOpenUploadModal={() => setUploadModalOpen(true)}
         onUpdateTargetUrl={handleUpdateTargetUrl}
         annotationMode={annotationMode}
@@ -613,6 +718,23 @@ export function App() {
               setProxyReachable('offline');
             }}
             reloadKey={iframeReloadKey}
+          />
+        ) : selection.kind === 'video' ? (
+          <VideoReviewStage
+            target={activeVideoTarget}
+            remarks={remarksState.status === 'ready' ? remarksState.data : []}
+            annotationMode={annotationMode}
+            showPins={showPins}
+            selectedRemarkId={selectedRemarkId}
+            focusRequest={videoFocusRequest}
+            onSelectRemark={(remark) => setSelectedRemarkId(remark.id)}
+            onRemarkCreated={async (remarkId) => {
+              setSelectedRemarkId(remarkId);
+              await refreshRemarks();
+            }}
+            onDeleteTarget={(t) => void handleDeleteVideoTarget(t)}
+            onOpenLightbox={setLightboxImage}
+            onNotify={pushToast}
           />
         ) : (
           <ImageCanvasStage

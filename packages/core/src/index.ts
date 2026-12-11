@@ -5,4 +5,5 @@ export * from './db.js';
 export * from './attachments.js';
 export * from './repository.js';
 export * from './workspace.js';
+export * from './video-subtitles.js';
 export * from './exporter.js';

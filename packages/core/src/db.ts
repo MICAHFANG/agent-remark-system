@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS meta (
   id INTEGER PRIMARY KEY,
   workspace_path TEXT NOT NULL,
   target_url TEXT,
-  schema_version INTEGER NOT NULL DEFAULT 1,
+  schema_version INTEGER NOT NULL DEFAULT 2,
   created_at TEXT NOT NULL
 );
 
@@ -86,6 +86,41 @@ CREATE TABLE IF NOT EXISTS attachments (
 
 CREATE INDEX IF NOT EXISTS idx_attachments_remark_id
   ON attachments(remark_id);
+
+CREATE TABLE IF NOT EXISTS video_segments (
+  id TEXT PRIMARY KEY,
+  target_id TEXT NOT NULL REFERENCES targets(id) ON DELETE CASCADE,
+  seq_no INTEGER NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  start_frame INTEGER,
+  end_frame INTEGER,
+  speaker TEXT,
+  original_text TEXT NOT NULL,
+  edited_text TEXT,
+  approved INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_video_segments_target_seq
+  ON video_segments(target_id, seq_no);
+
+CREATE TABLE IF NOT EXISTS video_markers (
+  id TEXT PRIMARY KEY,
+  target_id TEXT NOT NULL REFERENCES targets(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'highlight',
+  label TEXT NOT NULL,
+  summary TEXT,
+  time_ms INTEGER NOT NULL,
+  frame INTEGER,
+  x_pct REAL,
+  y_pct REAL,
+  created_by TEXT NOT NULL DEFAULT 'agent',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_video_markers_target_time
+  ON video_markers(target_id, time_ms);
 `;
 
 export function openArsDb(
@@ -139,6 +174,13 @@ export function openArsDb(
       SCHEMA_VERSION,
       now,
     );
+
+  // Lossless schema migration (e.g., v1 -> v2) for existing databases
+  sqlite
+    .prepare(
+      `UPDATE meta SET schema_version = ? WHERE id = 1 AND schema_version < ?`,
+    )
+    .run(SCHEMA_VERSION, SCHEMA_VERSION);
 
   // If caller explicitly passed a targetUrl (non-undefined), update meta
   if (options.targetUrl !== undefined) {

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
 import {
   deleteAttachmentFile,
   resolveSafeAttachmentPath,
@@ -15,23 +15,30 @@ import {
   metaTable,
   remarksTable,
   targetsTable,
+  videoMarkersTable,
+  videoSegmentsTable,
 } from './schema.js';
 import {
   AnchorSchema,
+  ApproveAllSegmentsRequestSchema,
   AttachmentKindSchema,
   CreateRemarkRequestSchema,
   CreateTargetRequestSchema,
+  CreateVideoMarkerRequestSchema,
   MAX_ATTACHMENTS_PER_REMARK,
   RemarkStatusSchema,
   TargetMetaSchema,
   UpdateRemarkRequestSchema,
   UpdateTargetRequestSchema,
+  UpdateVideoSegmentRequestSchema,
+  UpsertVideoTargetRequestSchema,
   deriveAnchorType,
   type Anchor,
   type AttachmentKind,
   type AttachmentRecord,
   type CreateRemarkRequest,
   type CreateTargetRequest,
+  type CreateVideoMarkerRequest,
   type ListRemarksQuery,
   type MetaRecord,
   type RemarkRecord,
@@ -43,13 +50,23 @@ import {
   type TargetRecord,
   type UpdateRemarkRequest,
   type UpdateTargetRequest,
+  type UpdateVideoSegmentRequest,
+  type UpsertVideoTargetRequest,
+  type VideoDataResponse,
+  type VideoMarkerRecord,
+  type VideoSegmentRecord,
+  type VideoSegmentStats,
+  type VideoTranscriptDiffItem,
 } from './types.js';
+import { msToFrame } from './video-subtitles.js';
 import { getArsPaths, type ArsWorkspacePaths } from './workspace.js';
 
 type TargetRow = typeof targetsTable.$inferSelect;
 type RemarkRow = typeof remarksTable.$inferSelect;
 type AttachmentRow = typeof attachmentsTable.$inferSelect;
 type MetaRow = typeof metaTable.$inferSelect;
+type VideoSegmentRow = typeof videoSegmentsTable.$inferSelect;
+type VideoMarkerRow = typeof videoMarkersTable.$inferSelect;
 
 function parseTargetMeta(raw: string | null): TargetMeta | null {
   if (!raw) return null;
@@ -139,6 +156,68 @@ function toRemarkRecord(row: RemarkRow): RemarkRecord {
   };
 }
 
+function toVideoSegmentRecord(row: VideoSegmentRow): VideoSegmentRecord {
+  return {
+    id: row.id,
+    targetId: row.targetId,
+    seqNo: row.seqNo,
+    startMs: row.startMs,
+    endMs: row.endMs,
+    startFrame: row.startFrame,
+    endFrame: row.endFrame,
+    speaker: row.speaker,
+    originalText: row.originalText,
+    editedText: row.editedText,
+    approved: row.approved === 1,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function toVideoMarkerRecord(row: VideoMarkerRow): VideoMarkerRecord {
+  return {
+    id: row.id,
+    targetId: row.targetId,
+    kind: row.kind,
+    label: row.label,
+    summary: row.summary,
+    timeMs: row.timeMs,
+    frame: row.frame,
+    xPct: row.xPct,
+    yPct: row.yPct,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+  };
+}
+
+function computeVideoSegmentStats(
+  segments: readonly VideoSegmentRecord[],
+): VideoSegmentStats {
+  let approved = 0;
+  let edited = 0;
+  let unapprovedEdited = 0;
+
+  for (const seg of segments) {
+    const isEdited =
+      seg.editedText !== null && seg.editedText !== seg.originalText;
+    if (seg.approved) {
+      approved += 1;
+    }
+    if (isEdited) {
+      edited += 1;
+      if (!seg.approved) {
+        unapprovedEdited += 1;
+      }
+    }
+  }
+
+  return {
+    total: segments.length,
+    approved,
+    edited,
+    unapprovedEdited,
+  };
+}
+
 export interface AddAttachmentInput {
   remarkId: string;
   kind?: AttachmentKind;
@@ -187,6 +266,28 @@ export interface ArsRepository {
   ): Map<string, AttachmentRecord[]>;
   getAttachmentById(id: string): AttachmentRecord | null;
   deleteAttachment(id: string): boolean;
+
+  // Video Annotation
+  upsertVideoTarget(input: UpsertVideoTargetRequest): VideoDataResponse;
+  getVideoData(targetId: string): VideoDataResponse | null;
+  updateVideoSegment(
+    targetId: string,
+    segmentId: string,
+    patch: UpdateVideoSegmentRequest,
+  ): VideoSegmentRecord | null;
+  approveAllVideoSegments(
+    targetId: string,
+    approved: boolean,
+  ): { updatedCount: number; stats: VideoSegmentStats };
+  createVideoMarker(
+    targetId: string,
+    input: CreateVideoMarkerRequest,
+  ): VideoMarkerRecord;
+  deleteVideoMarker(targetId: string, markerId: string): boolean;
+  listVideoTranscriptDiffs(filter?: {
+    targetId?: string;
+    includeApproved?: boolean;
+  }): VideoTranscriptDiffItem[];
 }
 
 export function createArsRepository(
@@ -477,7 +578,7 @@ export function createArsRepository(
         const isWebAnchor = data.anchor.kind.startsWith('web-');
         if (!isWebAnchor) {
           throw new ArsValidationError(
-            'targetId is required when creating an image remark.',
+            'targetId is required when creating an image or video remark.',
           );
         }
         const metaRow = db
@@ -877,6 +978,655 @@ export function createArsRepository(
     return true;
   }
 
+  function readVideoDataForTarget(target: TargetRecord): VideoDataResponse {
+    const segmentRows = db
+      .select()
+      .from(videoSegmentsTable)
+      .where(eq(videoSegmentsTable.targetId, target.id))
+      .orderBy(asc(videoSegmentsTable.seqNo), asc(videoSegmentsTable.startMs))
+      .all();
+
+    const markerRows = db
+      .select()
+      .from(videoMarkersTable)
+      .where(eq(videoMarkersTable.targetId, target.id))
+      .orderBy(asc(videoMarkersTable.timeMs), asc(videoMarkersTable.createdAt))
+      .all();
+
+    const segments = segmentRows.map(toVideoSegmentRecord);
+    const markers = markerRows.map(toVideoMarkerRecord);
+    const stats = computeVideoSegmentStats(segments);
+
+    return {
+      target,
+      segments,
+      markers,
+      stats,
+    };
+  }
+
+  function upsertVideoTarget(
+    input: UpsertVideoTargetRequest,
+  ): VideoDataResponse {
+    const parsed = UpsertVideoTargetRequestSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new ArsValidationError(
+        'Invalid video target payload.',
+        parsed.error.issues,
+      );
+    }
+
+    const data = parsed.data;
+    const now = new Date().toISOString();
+    const fps =
+      data.meta.fps !== undefined &&
+      data.meta.fps !== null &&
+      Number.isFinite(data.meta.fps) &&
+      data.meta.fps > 0
+        ? data.meta.fps
+        : undefined;
+
+    const tx = sqlite.transaction(() => {
+      const existing = db
+        .select()
+        .from(targetsTable)
+        .where(
+          and(eq(targetsTable.kind, 'video'), eq(targetsTable.ref, data.ref)),
+        )
+        .get();
+
+      const targetRow = existing
+        ? db
+            .update(targetsTable)
+            .set({
+              title: data.title,
+              metaJson: JSON.stringify(data.meta),
+            })
+            .where(eq(targetsTable.id, existing.id))
+            .returning()
+            .get()!
+        : db
+            .insert(targetsTable)
+            .values({
+              id: crypto.randomUUID(),
+              kind: 'video',
+              title: data.title,
+              ref: data.ref,
+              metaJson: JSON.stringify(data.meta),
+              createdAt: now,
+            })
+            .returning()
+            .get();
+
+      if (data.segments !== undefined) {
+        const existingSegments = db
+          .select()
+          .from(videoSegmentsTable)
+          .where(eq(videoSegmentsTable.targetId, targetRow.id))
+          .orderBy(asc(videoSegmentsTable.seqNo), asc(videoSegmentsTable.startMs))
+          .all();
+
+        const existingById = new Map<string, VideoSegmentRow>();
+        const existingByContentKey = new Map<string, VideoSegmentRow[]>();
+        const existingBySeqNo = new Map<number, VideoSegmentRow[]>();
+
+        for (const row of existingSegments) {
+          existingById.set(row.id, row);
+          const contentKey = `${row.startMs}|${row.endMs}|${row.originalText}`;
+          const contentList = existingByContentKey.get(contentKey);
+          if (contentList) {
+            contentList.push(row);
+          } else {
+            existingByContentKey.set(contentKey, [row]);
+          }
+          const seqList = existingBySeqNo.get(row.seqNo);
+          if (seqList) {
+            seqList.push(row);
+          } else {
+            existingBySeqNo.set(row.seqNo, [row]);
+          }
+        }
+
+        const matchedExistingIds = new Set<string>();
+        const normalizedIncoming = data.segments.map((seg, idx) => {
+          const startMs = Math.round(seg.startMs);
+          const endMs = Math.round(Math.max(seg.startMs, seg.endMs));
+          return {
+            seg,
+            seqNo: seg.seqNo ?? idx + 1,
+            startMs,
+            endMs,
+            startFrame:
+              seg.startFrame !== undefined
+                ? seg.startFrame
+                : fps !== undefined
+                  ? msToFrame(startMs, fps)
+                  : null,
+            endFrame:
+              seg.endFrame !== undefined
+                ? seg.endFrame
+                : fps !== undefined
+                  ? msToFrame(endMs, fps)
+                  : null,
+            speaker: seg.speaker ?? null,
+          };
+        });
+
+        // Two-pass matching so explicit ids and exact content/timing matches claim
+        // their rows before falling back to seqNo matching.
+        const matchedRowByIndex = new Array<VideoSegmentRow | null>(
+          normalizedIncoming.length,
+        ).fill(null);
+
+        // Pass 1: match by explicit seg.id
+        for (let i = 0; i < normalizedIncoming.length; i++) {
+          const item = normalizedIncoming[i]!;
+          if (item.seg.id) {
+            const candidate = existingById.get(item.seg.id);
+            if (candidate && !matchedExistingIds.has(candidate.id)) {
+              matchedRowByIndex[i] = candidate;
+              matchedExistingIds.add(candidate.id);
+            }
+          }
+        }
+
+        // Pass 2: match by exact (startMs, endMs, originalText)
+        for (let i = 0; i < normalizedIncoming.length; i++) {
+          if (matchedRowByIndex[i]) continue;
+          const item = normalizedIncoming[i]!;
+          const contentKey = `${item.startMs}|${item.endMs}|${item.seg.originalText}`;
+          const candidates = existingByContentKey.get(contentKey);
+          if (candidates) {
+            const candidate = candidates.find(
+              (c) => !matchedExistingIds.has(c.id),
+            );
+            if (candidate) {
+              matchedRowByIndex[i] = candidate;
+              matchedExistingIds.add(candidate.id);
+            }
+          }
+        }
+
+        // Pass 3: match remaining by seqNo
+        for (let i = 0; i < normalizedIncoming.length; i++) {
+          if (matchedRowByIndex[i]) continue;
+          const item = normalizedIncoming[i]!;
+          const candidates = existingBySeqNo.get(item.seqNo);
+          if (candidates) {
+            const candidate = candidates.find(
+              (c) => !matchedExistingIds.has(c.id),
+            );
+            if (candidate) {
+              matchedRowByIndex[i] = candidate;
+              matchedExistingIds.add(candidate.id);
+            }
+          }
+        }
+
+        // Delete existing segments that are no longer present
+        const segmentIdsToDelete = existingSegments
+          .filter((row) => !matchedExistingIds.has(row.id))
+          .map((row) => row.id);
+        if (segmentIdsToDelete.length > 0) {
+          db.delete(videoSegmentsTable)
+            .where(inArray(videoSegmentsTable.id, segmentIdsToDelete))
+            .run();
+        }
+
+        // Update matched rows in-place (preserving id + human edits/approvals) and insert new ones
+        const segmentsToInsert: Array<typeof videoSegmentsTable.$inferInsert> = [];
+        for (let i = 0; i < normalizedIncoming.length; i++) {
+          const item = normalizedIncoming[i]!;
+          const matched = matchedRowByIndex[i];
+
+          if (matched) {
+            const originalTextChanged =
+              item.seg.originalText !== matched.originalText;
+            const nextEditedText =
+              item.seg.editedText !== undefined
+                ? item.seg.editedText === null ||
+                  item.seg.editedText === item.seg.originalText
+                  ? null
+                  : item.seg.editedText
+                : originalTextChanged
+                  ? null
+                  : matched.editedText;
+            const nextApproved =
+              item.seg.approved !== undefined
+                ? item.seg.approved
+                  ? 1
+                  : 0
+                : matched.approved;
+
+            db.update(videoSegmentsTable)
+              .set({
+                seqNo: item.seqNo,
+                startMs: item.startMs,
+                endMs: item.endMs,
+                startFrame: item.startFrame,
+                endFrame: item.endFrame,
+                speaker: item.speaker,
+                originalText: item.seg.originalText,
+                editedText: nextEditedText,
+                approved: nextApproved,
+                updatedAt: now,
+              })
+              .where(eq(videoSegmentsTable.id, matched.id))
+              .run();
+          } else {
+            const normalizedEditedText =
+              item.seg.editedText === undefined ||
+              item.seg.editedText === null ||
+              item.seg.editedText === item.seg.originalText
+                ? null
+                : item.seg.editedText;
+
+            segmentsToInsert.push({
+              id: item.seg.id ?? crypto.randomUUID(),
+              targetId: targetRow.id,
+              seqNo: item.seqNo,
+              startMs: item.startMs,
+              endMs: item.endMs,
+              startFrame: item.startFrame,
+              endFrame: item.endFrame,
+              speaker: item.speaker,
+              originalText: item.seg.originalText,
+              editedText: normalizedEditedText,
+              approved: item.seg.approved ? 1 : 0,
+              updatedAt: now,
+            });
+          }
+        }
+
+        if (segmentsToInsert.length > 0) {
+          db.insert(videoSegmentsTable).values(segmentsToInsert).run();
+        }
+      }
+
+      if (data.markers !== undefined) {
+        const existingMarkers = db
+          .select()
+          .from(videoMarkersTable)
+          .where(eq(videoMarkersTable.targetId, targetRow.id))
+          .orderBy(asc(videoMarkersTable.timeMs), asc(videoMarkersTable.createdAt))
+          .all();
+
+        const existingById = new Map<string, VideoMarkerRow>();
+        const existingByKey = new Map<string, VideoMarkerRow[]>();
+
+        for (const row of existingMarkers) {
+          existingById.set(row.id, row);
+          const key = `${row.createdBy}|${row.kind}|${row.timeMs}|${row.label}`;
+          const list = existingByKey.get(key);
+          if (list) {
+            list.push(row);
+          } else {
+            existingByKey.set(key, [row]);
+          }
+        }
+
+        const matchedMarkerIds = new Set<string>();
+        const normalizedMarkers = data.markers.map((marker) => {
+          const timeMs = Math.round(marker.timeMs);
+          return {
+            marker,
+            kind: marker.kind ?? 'highlight',
+            createdBy: marker.createdBy ?? 'agent',
+            timeMs,
+            frame:
+              marker.frame !== undefined
+                ? marker.frame
+                : fps !== undefined
+                  ? msToFrame(timeMs, fps)
+                  : null,
+            summary: marker.summary ?? null,
+            xPct: marker.xPct ?? null,
+            yPct: marker.yPct ?? null,
+          };
+        });
+
+        const matchedMarkerByIndex = new Array<VideoMarkerRow | null>(
+          normalizedMarkers.length,
+        ).fill(null);
+
+        // Pass 1: match by explicit marker.id
+        for (let i = 0; i < normalizedMarkers.length; i++) {
+          const item = normalizedMarkers[i]!;
+          if (item.marker.id) {
+            const candidate = existingById.get(item.marker.id);
+            if (candidate && !matchedMarkerIds.has(candidate.id)) {
+              matchedMarkerByIndex[i] = candidate;
+              matchedMarkerIds.add(candidate.id);
+            }
+          }
+        }
+
+        // Pass 2: match by (createdBy, kind, timeMs, label)
+        for (let i = 0; i < normalizedMarkers.length; i++) {
+          if (matchedMarkerByIndex[i]) continue;
+          const item = normalizedMarkers[i]!;
+          const key = `${item.createdBy}|${item.kind}|${item.timeMs}|${item.marker.label}`;
+          const candidates = existingByKey.get(key);
+          if (candidates) {
+            const candidate = candidates.find(
+              (c) => !matchedMarkerIds.has(c.id),
+            );
+            if (candidate) {
+              matchedMarkerByIndex[i] = candidate;
+              matchedMarkerIds.add(candidate.id);
+            }
+          }
+        }
+
+        // Only prune unmatched agent-created markers; NEVER delete user markers
+        const agentMarkerIdsToDelete = existingMarkers
+          .filter(
+            (row) => row.createdBy === 'agent' && !matchedMarkerIds.has(row.id),
+          )
+          .map((row) => row.id);
+        if (agentMarkerIdsToDelete.length > 0) {
+          db.delete(videoMarkersTable)
+            .where(inArray(videoMarkersTable.id, agentMarkerIdsToDelete))
+            .run();
+        }
+
+        const markersToInsert: Array<typeof videoMarkersTable.$inferInsert> = [];
+        for (let i = 0; i < normalizedMarkers.length; i++) {
+          const item = normalizedMarkers[i]!;
+          const matched = matchedMarkerByIndex[i];
+
+          if (matched) {
+            db.update(videoMarkersTable)
+              .set({
+                kind: item.kind,
+                label: item.marker.label,
+                summary: item.summary,
+                timeMs: item.timeMs,
+                frame: item.frame,
+                xPct: item.xPct,
+                yPct: item.yPct,
+                createdBy: item.createdBy,
+              })
+              .where(eq(videoMarkersTable.id, matched.id))
+              .run();
+          } else {
+            markersToInsert.push({
+              id: item.marker.id ?? crypto.randomUUID(),
+              targetId: targetRow.id,
+              kind: item.kind,
+              label: item.marker.label,
+              summary: item.summary,
+              timeMs: item.timeMs,
+              frame: item.frame,
+              xPct: item.xPct,
+              yPct: item.yPct,
+              createdBy: item.createdBy,
+              createdAt: now,
+            });
+          }
+        }
+
+        if (markersToInsert.length > 0) {
+          db.insert(videoMarkersTable).values(markersToInsert).run();
+        }
+      }
+
+      return readVideoDataForTarget(toTargetRecord(targetRow));
+    });
+
+    return tx.immediate();
+  }
+
+  function getVideoData(targetId: string): VideoDataResponse | null {
+    const target = getTargetById(targetId);
+    if (!target) return null;
+    if (target.kind !== 'video') {
+      throw new ArsValidationError(
+        `Target "${targetId}" is of kind "${target.kind}", expected "video".`,
+        { targetId, kind: target.kind },
+      );
+    }
+    return readVideoDataForTarget(target);
+  }
+
+  function updateVideoSegment(
+    targetId: string,
+    segmentId: string,
+    patch: UpdateVideoSegmentRequest,
+  ): VideoSegmentRecord | null {
+    const parsed = UpdateVideoSegmentRequestSchema.safeParse(patch);
+    if (!parsed.success) {
+      throw new ArsValidationError(
+        'Invalid video segment update payload.',
+        parsed.error.issues,
+      );
+    }
+
+    const existing = db
+      .select()
+      .from(videoSegmentsTable)
+      .where(
+        and(
+          eq(videoSegmentsTable.id, segmentId),
+          eq(videoSegmentsTable.targetId, targetId),
+        ),
+      )
+      .get();
+
+    if (!existing) return null;
+
+    const data = parsed.data;
+    const updates: Partial<typeof videoSegmentsTable.$inferInsert> = {
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (data.editedText !== undefined) {
+      updates.editedText =
+        data.editedText === null || data.editedText === existing.originalText
+          ? null
+          : data.editedText;
+    }
+
+    if (data.approved !== undefined) {
+      updates.approved = data.approved ? 1 : 0;
+    }
+
+    const updated = db
+      .update(videoSegmentsTable)
+      .set(updates)
+      .where(
+        and(
+          eq(videoSegmentsTable.id, segmentId),
+          eq(videoSegmentsTable.targetId, targetId),
+        ),
+      )
+      .returning()
+      .get();
+
+    return updated ? toVideoSegmentRecord(updated) : null;
+  }
+
+  function approveAllVideoSegments(
+    targetId: string,
+    approved: boolean,
+  ): { updatedCount: number; stats: VideoSegmentStats } {
+    const parsed = ApproveAllSegmentsRequestSchema.safeParse({ approved });
+    if (!parsed.success) {
+      throw new ArsValidationError(
+        'Invalid approve-all payload.',
+        parsed.error.issues,
+      );
+    }
+
+    const now = new Date().toISOString();
+    const tx = sqlite.transaction(() => {
+      const targetRow = db
+        .select()
+        .from(targetsTable)
+        .where(eq(targetsTable.id, targetId))
+        .get();
+      if (!targetRow) {
+        throw new ArsNotFoundError(`Target "${targetId}" not found.`, {
+          targetId,
+        });
+      }
+      if (targetRow.kind !== 'video') {
+        throw new ArsValidationError(
+          `Target "${targetId}" is of kind "${targetRow.kind}", expected "video".`,
+          { targetId, kind: targetRow.kind },
+        );
+      }
+
+      const updatedRows = db
+        .update(videoSegmentsTable)
+        .set({
+          approved: parsed.data.approved ? 1 : 0,
+          updatedAt: now,
+        })
+        .where(eq(videoSegmentsTable.targetId, targetId))
+        .returning()
+        .all();
+
+      const segments = updatedRows.map(toVideoSegmentRecord);
+      return {
+        updatedCount: segments.length,
+        stats: computeVideoSegmentStats(segments),
+      };
+    });
+
+    return tx.immediate();
+  }
+
+  function createVideoMarker(
+    targetId: string,
+    input: CreateVideoMarkerRequest,
+  ): VideoMarkerRecord {
+    const parsed = CreateVideoMarkerRequestSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new ArsValidationError(
+        'Invalid video marker payload.',
+        parsed.error.issues,
+      );
+    }
+
+    const target = getTargetById(targetId);
+    if (!target) {
+      throw new ArsNotFoundError(`Target "${targetId}" not found.`, {
+        targetId,
+      });
+    }
+    if (target.kind !== 'video') {
+      throw new ArsValidationError(
+        `Target "${targetId}" is of kind "${target.kind}", expected "video".`,
+        { targetId, kind: target.kind },
+      );
+    }
+
+    const data = parsed.data;
+    const timeMs = Math.round(data.timeMs);
+    const fps =
+      target.meta?.kind === 'video' &&
+      target.meta.fps !== undefined &&
+      target.meta.fps !== null &&
+      target.meta.fps > 0
+        ? target.meta.fps
+        : undefined;
+
+    const inserted = db
+      .insert(videoMarkersTable)
+      .values({
+        id: crypto.randomUUID(),
+        targetId,
+        kind: data.kind,
+        label: data.label,
+        summary: data.summary ?? null,
+        timeMs,
+        frame:
+          data.frame !== undefined
+            ? data.frame
+            : fps !== undefined
+              ? msToFrame(timeMs, fps)
+              : null,
+        xPct: data.xPct ?? null,
+        yPct: data.yPct ?? null,
+        createdBy: data.createdBy ?? 'user',
+        createdAt: new Date().toISOString(),
+      })
+      .returning()
+      .get();
+
+    return toVideoMarkerRecord(inserted);
+  }
+
+  function deleteVideoMarker(targetId: string, markerId: string): boolean {
+    const deleted = db
+      .delete(videoMarkersTable)
+      .where(
+        and(
+          eq(videoMarkersTable.id, markerId),
+          eq(videoMarkersTable.targetId, targetId),
+        ),
+      )
+      .returning({ id: videoMarkersTable.id })
+      .get();
+    return Boolean(deleted);
+  }
+
+  function listVideoTranscriptDiffs(
+    filter: { targetId?: string; includeApproved?: boolean } = {},
+  ): VideoTranscriptDiffItem[] {
+    const conditions: SQL[] = [
+      eq(targetsTable.kind, 'video'),
+      isNotNull(videoSegmentsTable.editedText),
+      sql`${videoSegmentsTable.editedText} != ${videoSegmentsTable.originalText}`,
+    ];
+
+    if (filter.targetId) {
+      conditions.push(eq(videoSegmentsTable.targetId, filter.targetId));
+    }
+    if (!filter.includeApproved) {
+      conditions.push(eq(videoSegmentsTable.approved, 0));
+    }
+
+    const rows = db
+      .select({
+        segment: videoSegmentsTable,
+        target: targetsTable,
+      })
+      .from(videoSegmentsTable)
+      .innerJoin(targetsTable, eq(videoSegmentsTable.targetId, targetsTable.id))
+      .where(and(...conditions))
+      .orderBy(
+        asc(targetsTable.createdAt),
+        asc(videoSegmentsTable.seqNo),
+        asc(videoSegmentsTable.startMs),
+      )
+      .all();
+
+    return rows.map(({ segment, target }) => {
+      const targetMeta = parseTargetMeta(target.metaJson);
+      const videoAbsPath =
+        targetMeta?.kind === 'video' ? targetMeta.absPath : undefined;
+
+      return {
+        targetId: target.id,
+        targetTitle: target.title,
+        targetRef: target.ref,
+        ...(videoAbsPath ? { videoAbsPath } : {}),
+        segmentId: segment.id,
+        seqNo: segment.seqNo,
+        startMs: segment.startMs,
+        endMs: segment.endMs,
+        startFrame: segment.startFrame,
+        endFrame: segment.endFrame,
+        speaker: segment.speaker,
+        originalText: segment.originalText,
+        editedText: segment.editedText!,
+        approved: segment.approved === 1,
+      };
+    });
+  }
+
   return {
     getMeta,
     updateTargetUrl,
@@ -900,6 +1650,13 @@ export function createArsRepository(
     listAttachmentsByRemarkIds,
     getAttachmentById,
     deleteAttachment,
+    upsertVideoTarget,
+    getVideoData,
+    updateVideoSegment,
+    approveAllVideoSegments,
+    createVideoMarker,
+    deleteVideoMarker,
+    listVideoTranscriptDiffs,
   };
 }
 

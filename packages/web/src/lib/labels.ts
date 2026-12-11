@@ -4,6 +4,7 @@ import type {
   RemarkSeverity,
   RemarkStatus,
   RemarkStatusFilter,
+  VideoMarkerKind,
 } from '@ars/core/types';
 import type { ViewportPreset } from '../types/workbench';
 
@@ -91,6 +92,114 @@ export const VIEWPORT_PRESETS: ReadonlyArray<{
   { id: 'custom', label: '自定义', widthPx: null },
 ];
 
+export const VIDEO_MARKER_META: Record<
+  VideoMarkerKind,
+  {
+    label: string;
+    shortLabel: string;
+    dotClass: string;
+    pillClass: string;
+    ringClass: string;
+    hex: string;
+  }
+> = {
+  quote: {
+    label: '金句',
+    shortLabel: '金句',
+    dotClass: 'bg-[#e2b969]',
+    pillClass: 'bg-[#2a2417] text-[#efd08e] border-[#7a6331]',
+    ringClass: 'border-[#e2b969] bg-[#2a2417]/90 text-[#efd08e]',
+    hex: '#e2b969',
+  },
+  question: {
+    label: '问题提出',
+    shortLabel: '问题',
+    dotClass: 'bg-[#7ec8e3]',
+    pillClass: 'bg-[#17262d] text-[#a7ddf0] border-[#3d6b7d]',
+    ringClass: 'border-[#7ec8e3] bg-[#17262d]/90 text-[#a7ddf0]',
+    hex: '#7ec8e3',
+  },
+  highlight: {
+    label: '核心高光',
+    shortLabel: '高光',
+    dotClass: 'bg-[#6cc794]',
+    pillClass: 'bg-[#14271d] text-[#8be0b0] border-[#16884c]',
+    ringClass: 'border-[#6cc794] bg-[#14271d]/90 text-[#8be0b0]',
+    hex: '#6cc794',
+  },
+  issue: {
+    label: '待核查',
+    shortLabel: '核查',
+    dotClass: 'bg-[#e38686]',
+    pillClass: 'bg-[#2d1a1a] text-[#f3b2b2] border-[#b85c5c]',
+    ringClass: 'border-[#e38686] bg-[#2d1a1a]/90 text-[#f3b2b2]',
+    hex: '#e38686',
+  },
+  chapter: {
+    label: '章节',
+    shortLabel: '章节',
+    dotClass: 'bg-[#b7a6f6]',
+    pillClass: 'bg-[#221d33] text-[#cfc2fa] border-[#5f5094]',
+    ringClass: 'border-[#b7a6f6] bg-[#221d33]/90 text-[#cfc2fa]',
+    hex: '#b7a6f6',
+  },
+  other: {
+    label: '标记',
+    shortLabel: '标记',
+    dotClass: 'bg-[#cccccc]',
+    pillClass: 'bg-[#252525] text-[#f5f5f5] border-[#555555]',
+    ringClass: 'border-[#cccccc] bg-[#252525]/90 text-[#f5f5f5]',
+    hex: '#cccccc',
+  },
+};
+
+export function formatVideoTimeMs(ms: number): string {
+  const safeMs = Number.isFinite(ms) && ms > 0 ? Math.round(ms) : 0;
+  const minutes = Math.floor(safeMs / 60_000);
+  const seconds = Math.floor((safeMs % 60_000) / 1000);
+  const millis = safeMs % 1000;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(millis).padStart(3, '0')}`;
+}
+
+export function formatVideoDurationShort(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return '--:--';
+  const totalSec = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSec / 60);
+  const seconds = totalSec % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+export function msToVideoFrame(ms: number, fps: number): number {
+  if (!Number.isFinite(ms) || !Number.isFinite(fps) || fps <= 0 || ms <= 0) {
+    return 0;
+  }
+  return Math.max(0, Math.round((ms / 1000) * fps));
+}
+
+export function getVideoAnchorTimeMs(anchor: Anchor): number | null {
+  switch (anchor.kind) {
+    case 'video-point':
+    case 'video-region':
+      return anchor.timeMs;
+    case 'video-transcript':
+      return anchor.startMs;
+    default:
+      return null;
+  }
+}
+
+export function getVideoAnchorSegmentId(anchor: Anchor): string | undefined {
+  switch (anchor.kind) {
+    case 'video-point':
+    case 'video-region':
+      return anchor.segmentId;
+    case 'video-transcript':
+      return anchor.segmentId;
+    default:
+      return undefined;
+  }
+}
+
 export function formatAnchorSummary(anchor: Anchor): string {
   switch (anchor.kind) {
     case 'web-element':
@@ -109,6 +218,16 @@ export function formatAnchorSummary(anchor: Anchor): string {
       return `框选 (${anchor.xPct.toFixed(1)}%, ${anchor.yPct.toFixed(1)}%) · ${anchor.wPct.toFixed(1)}%×${anchor.hPct.toFixed(1)}%`;
     case 'image-page':
       return `整图 (${anchor.naturalWidth}×${anchor.naturalHeight})`;
+    case 'video-point': {
+      const framePart = anchor.frame != null ? ` F${anchor.frame}` : '';
+      return `画面打点 ${formatVideoTimeMs(anchor.timeMs)}${framePart} (${anchor.xPct.toFixed(1)}%, ${anchor.yPct.toFixed(1)}%)`;
+    }
+    case 'video-region': {
+      const framePart = anchor.frame != null ? ` F${anchor.frame}` : '';
+      return `画面框选 ${formatVideoTimeMs(anchor.timeMs)}${framePart} · ${anchor.wPct.toFixed(1)}%×${anchor.hPct.toFixed(1)}%`;
+    }
+    case 'video-transcript':
+      return `文稿 ${formatVideoTimeMs(anchor.startMs)}–${formatVideoTimeMs(anchor.endMs)}${anchor.editedText ? ' · 含改字' : ''}`;
     default: {
       const _exhaustive: never = anchor;
       return _exhaustive;

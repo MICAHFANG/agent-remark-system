@@ -1,15 +1,24 @@
 import {
   ApiErrorResponseSchema,
+  type ApproveAllSegmentsRequest,
   type AttachmentResponse,
   type CreateRemarkRequest,
+  type CreateVideoMarkerRequest,
   type ExportPayload,
   type HealthResponse,
   type RemarkListResponse,
   type RemarkResponse,
   type RemarkStatusFilter,
   type TargetListResponse,
+  type TargetRecord,
   type TargetResponse,
   type UpdateRemarkRequest,
+  type UpdateVideoSegmentRequest,
+  type UpsertVideoTargetRequest,
+  type VideoDataResponse,
+  type VideoMarkerRecord,
+  type VideoSegmentRecord,
+  type VideoSegmentStats,
 } from '@ars/core/types';
 
 export class ApiClientError extends Error {
@@ -193,6 +202,80 @@ export async function exportRemarksMarkdown(status: RemarkStatusFilter = 'open')
 
 export function getTargetFileUrl(targetId: string): string {
   return `/api/targets/${encodeURIComponent(targetId)}/file`;
+}
+
+export function getVideoStreamUrl(targetId: string): string {
+  return `/api/targets/${encodeURIComponent(targetId)}/video`;
+}
+
+export function getVideoData(targetId: string): Promise<VideoDataResponse> {
+  return requestJson<VideoDataResponse>(
+    `/api/targets/${encodeURIComponent(targetId)}/video-data`,
+  );
+}
+
+export function upsertVideoTarget(
+  payload: UpsertVideoTargetRequest,
+): Promise<{ target: TargetRecord; videoData: VideoDataResponse }> {
+  return requestJson<{ target: TargetRecord; videoData: VideoDataResponse }>(
+    '/api/targets/video',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function updateVideoSegment(
+  targetId: string,
+  segmentId: string,
+  payload: UpdateVideoSegmentRequest,
+): Promise<{ segment: VideoSegmentRecord; stats: VideoSegmentStats }> {
+  return requestJson<{ segment: VideoSegmentRecord; stats: VideoSegmentStats }>(
+    `/api/targets/${encodeURIComponent(targetId)}/segments/${encodeURIComponent(segmentId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function approveAllVideoSegments(
+  targetId: string,
+  payload: ApproveAllSegmentsRequest,
+): Promise<{ updatedCount: number; stats: VideoSegmentStats }> {
+  return requestJson<{ updatedCount: number; stats: VideoSegmentStats }>(
+    `/api/targets/${encodeURIComponent(targetId)}/segments/approve-all`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function createVideoMarker(
+  targetId: string,
+  payload: CreateVideoMarkerRequest,
+): Promise<{ marker: VideoMarkerRecord }> {
+  return requestJson<{ marker: VideoMarkerRecord }>(
+    `/api/targets/${encodeURIComponent(targetId)}/markers`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteVideoMarker(
+  targetId: string,
+  markerId: string,
+): Promise<{ deleted: true }> {
+  return requestJson<{ deleted: true }>(
+    `/api/targets/${encodeURIComponent(targetId)}/markers/${encodeURIComponent(markerId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export function getAttachmentFileUrl(filename: string): string {

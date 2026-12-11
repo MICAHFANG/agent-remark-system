@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Film,
+  FileText,
   Image as ImageIcon,
   Loader2,
 } from 'lucide-react';
@@ -14,10 +17,12 @@ import { getAttachmentFileUrl } from '../lib/api';
 import {
   CATEGORY_LABEL,
   formatAnchorSummary,
+  formatVideoTimeMs,
   SEVERITY_META,
   STATUS_META,
 } from '../lib/labels';
 import type { LightboxImage } from '../types/workbench';
+import { Badge } from './ui/Badge';
 
 export interface RemarkDetailCardProps {
   remark: RemarkWithRelations;
@@ -53,6 +58,11 @@ export function RemarkDetailCard({
   const trimmedContent = remark.content.trim();
   const isLongText = trimmedContent.length > LONG_TEXT_THRESHOLD;
   const isResolved = remark.status === 'resolved';
+  const isAgentResolved = isResolved && Boolean(remark.agentReply?.trim());
+  const anchor = remark.anchor;
+  const isVideoFrameAnchor =
+    anchor.kind === 'video-point' || anchor.kind === 'video-region';
+  const isVideoTranscriptAnchor = anchor.kind === 'video-transcript';
 
   const severityTagClass =
     remark.severity === 'blocker'
@@ -92,24 +102,89 @@ export function RemarkDetailCard({
           </span>
         </div>
 
-        <span
-          className={`text-[10px] shrink-0 ${
-            isResolved ? 'text-[#6cc794]' : 'text-[#888888]'
-          }`}
-        >
-          {statusMeta.label}
-        </span>
+        {isAgentResolved ? (
+          <Badge
+            variant="resolved"
+            size="xs"
+            icon={<CheckCircle2 className="w-3 h-3" />}
+            className="shrink-0"
+          >
+            Agent 已改好
+          </Badge>
+        ) : (
+          <span
+            className={`text-[10px] shrink-0 ${
+              isResolved ? 'text-[#6cc794]' : 'text-[#888888]'
+            }`}
+          >
+            {statusMeta.label}
+          </span>
+        )}
       </div>
 
       {/* Route / Target + Selector Metadata */}
-      <div
-        title={`${remark.routeOrRef} · ${anchorSummary}`}
-        className="text-[11px] text-[#777777] flex items-center gap-1.5 min-w-0"
-      >
-        <span className="truncate">
-          {remark.routeOrRef} · {anchorSummary}
-        </span>
-      </div>
+      {isVideoFrameAnchor ? (
+        <div className="rounded-[5px] bg-[#161616] border border-[#2a2a2a] px-2 py-1.5 flex flex-col gap-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Badge
+              variant="code"
+              size="xs"
+              icon={<Film className="w-2.5 h-2.5 text-[#888888]" />}
+            >
+              {formatVideoTimeMs(anchor.timeMs)}
+            </Badge>
+            {anchor.frame != null && (
+              <Badge variant="code" size="xs" className="text-[#888888]">
+                F{anchor.frame}
+              </Badge>
+            )}
+            <span className="text-[10px] text-[#888888] ars-font-dot truncate">
+              {anchor.kind === 'video-point'
+                ? `(${anchor.xPct.toFixed(1)}%, ${anchor.yPct.toFixed(1)}%)`
+                : `${anchor.wPct.toFixed(1)}%×${anchor.hPct.toFixed(1)}%`}
+            </span>
+          </div>
+          {anchor.subtitleExcerpt && (
+            <p className="text-[11px] text-[#888888] line-clamp-2 leading-[1.45]">
+              「{anchor.subtitleExcerpt}」
+            </p>
+          )}
+        </div>
+      ) : isVideoTranscriptAnchor ? (
+        <div className="rounded-[5px] bg-[#161616] border border-[#2a2a2a] px-2 py-1.5 flex flex-col gap-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Badge
+              variant="code"
+              size="xs"
+              icon={<FileText className="w-2.5 h-2.5 text-[#888888]" />}
+            >
+              {formatVideoTimeMs(anchor.startMs)}–{formatVideoTimeMs(anchor.endMs)}
+            </Badge>
+            <span className="text-[10px] text-[#888888]">文稿批注</span>
+          </div>
+          {anchor.editedText && anchor.editedText !== anchor.originalText ? (
+            <div className="text-[11px] leading-[1.45] space-y-0.5">
+              <p className="text-[#777777] line-through line-clamp-2">
+                {anchor.originalText}
+              </p>
+              <p className="text-[#6cc794] line-clamp-2">{anchor.editedText}</p>
+            </div>
+          ) : (
+            <p className="text-[11px] text-[#aaaaaa] line-clamp-2 leading-[1.45]">
+              「{anchor.selectedText || anchor.originalText}」
+            </p>
+          )}
+        </div>
+      ) : (
+        <div
+          title={`${remark.routeOrRef} · ${anchorSummary}`}
+          className="text-[11px] text-[#777777] flex items-center gap-1.5 min-w-0"
+        >
+          <span className="truncate">
+            {remark.routeOrRef} · {anchorSummary}
+          </span>
+        </div>
+      )}
 
       {/* Body Text */}
       <div>
@@ -189,12 +264,17 @@ export function RemarkDetailCard({
 
       {/* Agent Repair Receipt (2px solid #16884c left accent) */}
       {remark.agentReply && (
-        <div className="bg-[#252525] border-l-2 border-l-[#16884c] rounded-r-[4px] px-2.5 py-2 text-[11px] leading-[1.5] text-[#f5f5f5]">
-          <div className="flex items-center justify-between text-[10px] text-[#888888] mb-0.5">
-            <span>Agent 修复回执</span>
-            <span>{timeLabel}</span>
+        <div className="bg-[#18231d] border border-[#16884c]/40 border-l-2 border-l-[#16884c] rounded-r-[4px] px-2.5 py-2 text-[11px] leading-[1.5] text-[#f5f5f5]">
+          <div className="flex items-center justify-between text-[10px] mb-0.5">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#6cc794]">
+              <CheckCircle2 className="w-3 h-3" />
+              <span>{isResolved ? 'Agent 已改好 · 修复说明' : 'Agent 修复回执'}</span>
+            </span>
+            <span className="text-[#888888] ars-font-dot">{timeLabel}</span>
           </div>
-          <p className="whitespace-pre-wrap break-words">{remark.agentReply}</p>
+          <p className="whitespace-pre-wrap break-words text-[#e7e6e8]">
+            {remark.agentReply}
+          </p>
         </div>
       )}
 

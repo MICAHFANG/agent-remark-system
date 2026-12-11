@@ -10,6 +10,7 @@ import {
   ArsWorkspaceNotFoundError,
   ExportPayloadSchema,
   MAX_ATTACHMENTS_PER_REMARK,
+  SCHEMA_VERSION,
   createArsRepository,
   deriveAnchorType,
   exportRemarks,
@@ -97,7 +98,7 @@ describe('@ars/core — SQLite DB, PRAGMAs, Indexes & Workspace', () => {
       const meta = repo.getMeta();
       expect(meta.workspacePath).toBe(path.resolve(root));
       expect(meta.targetUrl).toBe('http://localhost:3333');
-      expect(meta.schemaVersion).toBe(1);
+      expect(meta.schemaVersion).toBe(SCHEMA_VERSION);
     } finally {
       db2.close();
     }

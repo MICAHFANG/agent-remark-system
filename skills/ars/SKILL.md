@@ -1,13 +1,13 @@
 ---
 name: ars
-description: Pull structured visual review remarks from the local AgentRemarkSystem (.ars/ars.db), inspect attached reference images, apply fixes in the codebase, and resolve remarks with a verification note. Use whenever the user asks to fix ARS remarks, handle review annotations, or run `ars pull` / `ars resolve`.
+description: Pull structured visual and video review remarks from the local AgentRemarkSystem (.ars/ars.db), import videos with frame-synced subtitles and AI highlight markers, inspect attached reference or frame snapshot images, apply fixes in the codebase or media pipeline, and resolve remarks with a verification note. Use whenever the user asks to fix ARS remarks, import videos for review, handle review annotations, or run `ars pull` / `ars resolve`.
 ---
 
 # ARS (AgentRemarkSystem) Workflow
 
-Use `ars` to pull structured human feedback on Web pages and design images from the nearest `.ars/ars.db`, fix each issue accurately, and write back resolution notes.
+Use `ars` to pull structured human feedback on Web pages, design images, and videos from the nearest `.ars/ars.db`, fix each issue accurately, and write back resolution notes.
 
-## Standard Fix Loop
+## Standard Fix Loop (Web & Image)
 
 1. **Pull open remarks (single batch call):**
    ```bash
@@ -44,15 +44,107 @@ Use `ars` to pull structured human feedback on Web pages and design images from 
    - Resolve multiple remarks fixed together in one command (e.g., `ars resolve 1 2 --note "..."`).
    - Do not mark a remark `resolved` if it is blocked or unverified; use `ars status <seq_no> in_progress --note "..."` instead and explain the blocker to the user.
 
+---
+
+## Video Annotation Workflow
+
+### Step A — Importing 1 or More Videos for Review
+
+Prepare a `VideoImportManifest` JSON file (or register a single video directly with `.srt`/`.vtt`/`.json` subtitles) without copying large video files into `.ars/`:
+
+```json
+{
+  "version": 1,
+  "videos": [
+    {
+      "path": "output/lesson-01.mp4",
+      "title": "第 1 课：核心方法论",
+      "fps": 24,
+      "durationMs": 129547,
+      "width": 1280,
+      "height": 720,
+      "segments": [
+        {
+          "seqNo": 1,
+          "startMs": 5900,
+          "endMs": 8210,
+          "startFrame": 142,
+          "endFrame": 197,
+          "speaker": "讲师",
+          "originalText": "欢迎来到第一课！"
+        }
+      ],
+      "markers": [
+        {
+          "kind": "quote",
+          "label": "核心金句",
+          "summary": "点明本课核心观点",
+          "timeMs": 38818,
+          "frame": 932,
+          "xPct": 50,
+          "yPct": 38,
+          "createdBy": "agent"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- **`segments`** (frame-synced transcript cues): `startMs`, `endMs`, `originalText`, plus optional `seqNo`, `startFrame`, `endFrame` (auto-derived from `fps` if omitted), `speaker`, `editedText`, `approved`.
+- **`markers`** (AI highlight pin track — separate from open remarks):
+  - `kind`: `quote` (金句) | `question` (问题提出) | `highlight` (高光) | `chapter` (章节) | `issue` (待核查) | `other`
+  - `label`, optional `summary`, `timeMs`, optional `frame`, optional `xPct`/`yPct` (0–100 frame coordinates), `createdBy` (`agent` | `user`).
+- **Import commands:**
+  - Single or multiple plain videos (auto-probes metadata via `ffprobe` when available):
+    ```bash
+    ars add-video path/to/video.mp4 --title "Lesson 1" --subtitles path/to/subs.srt --fps 24
+    ars add-video path/to/video.mp4 --data path/to/video-data.json
+    ```
+  - Multi-video manifest (atomic batch upsert; resolves relative `path` against manifest directory):
+    ```bash
+    ars import-videos path/to/manifest.json
+    ```
+- **Verify in the local workbench:**
+  ```bash
+  ars serve
+  ```
+  Open the printed workbench URL (default `http://localhost:4321`), switch to the Video tab, and verify playback, dual-track timeline markers, and synchronized transcript segments.
+
+### Step B — Pulling Video Frame & Transcript Feedback
+
+Run:
+```bash
+ars pull --status open --format md
+```
+For video targets, `ars pull` returns:
+- **Target Video File**: local `absPath` of the registered video.
+- **Frame annotations (`video-point`, `video-region`)**: exact timestamp (`MM:SS.mmm`), frame `#N`, percentage & pixel coordinates (`videoWidth x videoHeight`), matched `segmentId` / `subtitleExcerpt`, AND **auto-captured frame snapshot images (`abs_path`)** under `Attachments` — always inspect every snapshot `abs_path` with `read_file` before editing.
+- **Transcript remarks (`video-transcript`)**: `segmentId`, `startMs`–`endMs` range, `originalText`, `editedText` (if edited), and `selectedText`.
+- **`Transcript Edits` (`transcriptDiffs` in `--format json`)**: all unapproved inline subtitle edits made by reviewers in the transcript track, formatted as `- Original:` / `+ Edited:` diffs with timestamps and frame numbers.
+
+### Step C — Resolving with Concise Fix Explanation
+
+After updating the video render, audio/TTS patch, subtitle script, or visual overlay and verifying the fix:
+```bash
+ars resolve <seq_no...> --note "<what was changed in video/audio/script and how verified>"
+```
+This marks the remark `resolved` and stores `agent_reply` so the workbench displays **「Agent 已改好」** alongside your concise explanation.
+
+---
+
 ## Quick Command Reference
 
 | Command | Purpose |
 | --- | --- |
 | `ars list [--status open\|in_progress\|resolved\|dismissed\|all]` | Compact overview table of remarks |
-| `ars pull [--status open] [--format md\|json] [--ids 1,2]` | Batch-export remarks with anchors and absolute attachment paths |
+| `ars pull [--status open] [--format md\|json] [--ids 1,2] [--target <id>]` | Batch-export remarks, anchors, snapshot `abs_path`, and unapproved video `Transcript Edits` |
 | `ars resolve <seq_no...> --note "<summary>"` | Mark remarks `resolved` and record `agent_reply` |
 | `ars status <seq_no> <status> [--note "<text>"]` | Update a remark's status (`open`, `in_progress`, `resolved`, `dismissed`) |
-| `ars add-image <path...>` | Register local design/mockup images as annotatable targets |
+| `ars add-image <path...> [--title <title>]` | Register local design/mockup images as annotatable targets |
+| `ars add-video <path...> [--title <t>] [--data <json>] [--subtitles <srt\|vtt\|json>] [--fps <n>]` | Register local video(s) with optional metadata, subtitles, and AI markers |
+| `ars import-videos <manifest.json>` | Atomically import one or more videos, segments, and markers from a JSON manifest |
+| `ars serve [--target <url>] [--port 4321] [--proxy-port 4322]` | Start the local ARS workbench UI and API |
 | `ars guide` | Print machine-friendly CLI & schema quick reference |
 
 ## Statuses, Categories & Severities

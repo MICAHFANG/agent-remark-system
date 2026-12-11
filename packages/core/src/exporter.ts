@@ -5,7 +5,9 @@ import type {
   ExportPayload,
   MetaRecord,
   RemarkWithRelations,
+  VideoTranscriptDiffItem,
 } from './types.js';
+import { formatTimeMs } from './video-subtitles.js';
 
 function round2(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
@@ -83,6 +85,55 @@ const ANCHOR_FORMATTERS: {
     `- **Anchor Kind**: \`image-page\``,
     `- **Natural Size**: ${a.naturalWidth}x${a.naturalHeight}`,
   ],
+  'video-point': (a) => {
+    const pxX = Math.round((a.xPct / 100) * a.videoWidth);
+    const pxY = Math.round((a.yPct / 100) * a.videoHeight);
+    const framePart = a.frame !== undefined ? ` (frame #${a.frame})` : '';
+    const lines = [
+      `- **Anchor Kind**: \`video-point\``,
+      `- **Timestamp**: \`${formatTimeMs(a.timeMs)}\`${framePart}`,
+      `- **Point**: (${round2(a.xPct)}%, ${round2(a.yPct)}%) ≈ (${pxX}px, ${pxY}px)`,
+      `- **Video Size**: ${a.videoWidth}x${a.videoHeight}`,
+    ];
+    if (a.segmentId) lines.push(`- **Segment ID**: \`${a.segmentId}\``);
+    if (a.subtitleExcerpt) {
+      lines.push(`- **Subtitle Excerpt**: "${a.subtitleExcerpt}"`);
+    }
+    return lines;
+  },
+  'video-region': (a) => {
+    const pxX = Math.round((a.xPct / 100) * a.videoWidth);
+    const pxY = Math.round((a.yPct / 100) * a.videoHeight);
+    const pxW = Math.round((a.wPct / 100) * a.videoWidth);
+    const pxH = Math.round((a.hPct / 100) * a.videoHeight);
+    const framePart = a.frame !== undefined ? ` (frame #${a.frame})` : '';
+    const lines = [
+      `- **Anchor Kind**: \`video-region\``,
+      `- **Timestamp**: \`${formatTimeMs(a.timeMs)}\`${framePart}`,
+      `- **Region (%)**: x=${round2(a.xPct)}%, y=${round2(a.yPct)}%, w=${round2(a.wPct)}%, h=${round2(a.hPct)}%`,
+      `- **Region (px)**: x=${pxX}, y=${pxY}, w=${pxW}, h=${pxH} (of ${a.videoWidth}x${a.videoHeight})`,
+    ];
+    if (a.segmentId) lines.push(`- **Segment ID**: \`${a.segmentId}\``);
+    if (a.subtitleExcerpt) {
+      lines.push(`- **Subtitle Excerpt**: "${a.subtitleExcerpt}"`);
+    }
+    return lines;
+  },
+  'video-transcript': (a) => {
+    const lines = [
+      `- **Anchor Kind**: \`video-transcript\``,
+      `- **Segment ID**: \`${a.segmentId}\``,
+      `- **Time Range**: \`${formatTimeMs(a.startMs)}\` – \`${formatTimeMs(a.endMs)}\``,
+      `- **Original Subtitle**: "${a.originalText}"`,
+    ];
+    if (a.editedText !== undefined && a.editedText !== a.originalText) {
+      lines.push(`- **Edited Subtitle**: "${a.editedText}"`);
+    }
+    if (a.selectedText) {
+      lines.push(`- **Selected Text**: "${a.selectedText}"`);
+    }
+    return lines;
+  },
 };
 
 function formatAnchorLines(anchor: Anchor): string[] {
@@ -99,6 +150,12 @@ function formatAnchorLines(anchor: Anchor): string[] {
       return ANCHOR_FORMATTERS['image-region'](anchor);
     case 'image-page':
       return ANCHOR_FORMATTERS['image-page'](anchor);
+    case 'video-point':
+      return ANCHOR_FORMATTERS['video-point'](anchor);
+    case 'video-region':
+      return ANCHOR_FORMATTERS['video-region'](anchor);
+    case 'video-transcript':
+      return ANCHOR_FORMATTERS['video-transcript'](anchor);
   }
 }
 
@@ -106,6 +163,7 @@ export function buildExportPayload(
   meta: MetaRecord,
   remarks: RemarkWithRelations[],
   exportedAt: string = new Date().toISOString(),
+  transcriptDiffs?: VideoTranscriptDiffItem[],
 ): ExportPayload {
   return {
     workspacePath: meta.workspacePath,
@@ -113,6 +171,7 @@ export function buildExportPayload(
     exportedAt,
     count: remarks.length,
     remarks,
+    ...(transcriptDiffs !== undefined ? { transcriptDiffs } : {}),
   };
 }
 
@@ -120,15 +179,64 @@ export function formatRemarksJson(
   meta: MetaRecord,
   remarks: RemarkWithRelations[],
   exportedAt?: string,
+  transcriptDiffs?: VideoTranscriptDiffItem[],
 ): string {
-  return JSON.stringify(buildExportPayload(meta, remarks, exportedAt), null, 2);
+  return JSON.stringify(
+    buildExportPayload(meta, remarks, exportedAt, transcriptDiffs),
+    null,
+    2,
+  );
+}
+
+function formatTranscriptDiffsMarkdown(
+  diffs: readonly VideoTranscriptDiffItem[],
+): string[] {
+  const lines: string[] = [`## Transcript Edits (${diffs.length})`, ''];
+
+  for (const diff of diffs) {
+    const startTs = formatTimeMs(diff.startMs);
+    const endTs = formatTimeMs(diff.endMs);
+    const framePart =
+      diff.startFrame !== undefined &&
+      diff.startFrame !== null &&
+      diff.endFrame !== undefined &&
+      diff.endFrame !== null
+        ? ` | frames #${diff.startFrame}–#${diff.endFrame}`
+        : diff.startFrame !== undefined && diff.startFrame !== null
+          ? ` | frame #${diff.startFrame}`
+          : '';
+    const statusLabel = diff.approved ? 'approved' : 'unapproved';
+
+    lines.push(
+      `### ${diff.targetTitle} — Segment #${diff.seqNo} (\`${startTs}\` – \`${endTs}\`${framePart}) [${statusLabel}]`,
+    );
+    lines.push('');
+    lines.push(`- **Target**: \`${diff.targetRef}\``);
+    if (diff.videoAbsPath) {
+      lines.push(`- **Video File**: \`${diff.videoAbsPath}\``);
+    }
+    lines.push(`- **Segment ID**: \`${diff.segmentId}\``);
+    if (diff.speaker) {
+      lines.push(`- **Speaker**: ${diff.speaker}`);
+    }
+    lines.push('');
+    lines.push('```diff');
+    lines.push(`- Original: ${diff.originalText}`);
+    lines.push(`+ Edited: ${diff.editedText}`);
+    lines.push('```');
+    lines.push('');
+  }
+
+  return lines;
 }
 
 export function formatRemarksMarkdown(
   meta: MetaRecord,
   remarks: RemarkWithRelations[],
   exportedAt: string = new Date().toISOString(),
+  transcriptDiffs?: VideoTranscriptDiffItem[],
 ): string {
+  const diffs = transcriptDiffs ?? [];
   const lines: string[] = [
     `# ARS Remarks Export (${remarks.length})`,
     '',
@@ -138,9 +246,14 @@ export function formatRemarksMarkdown(
     '',
   ];
 
-  if (remarks.length === 0) {
+  if (remarks.length === 0 && diffs.length === 0) {
     lines.push('_No matching remarks found._');
     return lines.join('\n');
+  }
+
+  if (remarks.length === 0) {
+    lines.push('_No matching remarks found._');
+    lines.push('');
   }
 
   for (const remark of remarks) {
@@ -157,6 +270,11 @@ export function formatRemarksMarkdown(
         remark.target.meta.absPath
       ) {
         lines.push(`- **Target Image File**: \`${remark.target.meta.absPath}\``);
+      } else if (
+        remark.target.meta?.kind === 'video' &&
+        remark.target.meta.absPath
+      ) {
+        lines.push(`- **Target Video File**: \`${remark.target.meta.absPath}\``);
       }
     }
     lines.push(`- **Route / Ref**: \`${remark.routeOrRef}\``);
@@ -195,10 +313,16 @@ export function formatRemarksMarkdown(
     lines.push('');
   }
 
-  const seqList = remarks.map((r) => r.seqNo).join(' ');
-  lines.push(
-    `> After fixing, run: \`ars resolve ${seqList} --note "<summary of changes and verification>"\``,
-  );
+  if (diffs.length > 0) {
+    lines.push(...formatTranscriptDiffsMarkdown(diffs));
+  }
+
+  if (remarks.length > 0) {
+    const seqList = remarks.map((r) => r.seqNo).join(' ');
+    lines.push(
+      `> After fixing, run: \`ars resolve ${seqList} --note "<summary of changes and verification>"\``,
+    );
+  }
 
   return lines.join('\n');
 }
@@ -209,6 +333,7 @@ const EXPORTERS: Record<
     meta: MetaRecord,
     remarks: RemarkWithRelations[],
     exportedAt?: string,
+    transcriptDiffs?: VideoTranscriptDiffItem[],
   ) => string
 > = {
   md: formatRemarksMarkdown,
@@ -220,6 +345,7 @@ export function exportRemarks(
   remarks: RemarkWithRelations[],
   format: ExportFormat = 'md',
   exportedAt?: string,
+  transcriptDiffs?: VideoTranscriptDiffItem[],
 ): string {
-  return EXPORTERS[format](meta, remarks, exportedAt);
+  return EXPORTERS[format](meta, remarks, exportedAt, transcriptDiffs);
 }

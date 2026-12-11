@@ -6,7 +6,7 @@ import { z } from 'zod';
  * MUST NOT import Node built-ins or better-sqlite3.
  */
 
-export const SCHEMA_VERSION = 1 as const;
+export const SCHEMA_VERSION = 2 as const;
 export const MAX_ATTACHMENTS_PER_REMARK = 6 as const;
 
 export const ALLOWED_IMAGE_MIME_TYPES = [
@@ -23,7 +23,7 @@ export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
 // Core Enum Schemas
 // ---------------------------------------------------------------------------
 
-export const TargetKindSchema = z.enum(['web', 'image']);
+export const TargetKindSchema = z.enum(['web', 'image', 'video']);
 export type TargetKind = z.infer<typeof TargetKindSchema>;
 
 export const RemarkStatusSchema = z.enum([
@@ -48,8 +48,27 @@ export type RemarkCategory = z.infer<typeof RemarkCategorySchema>;
 export const RemarkSeveritySchema = z.enum(['blocker', 'normal', 'nit']);
 export type RemarkSeverity = z.infer<typeof RemarkSeveritySchema>;
 
-export const AnchorTypeSchema = z.enum(['element', 'region', 'point', 'page']);
+export const AnchorTypeSchema = z.enum([
+  'element',
+  'region',
+  'point',
+  'page',
+  'transcript',
+]);
 export type AnchorType = z.infer<typeof AnchorTypeSchema>;
+
+export const VideoMarkerKindSchema = z.enum([
+  'quote',
+  'question',
+  'highlight',
+  'issue',
+  'chapter',
+  'other',
+]);
+export type VideoMarkerKind = z.infer<typeof VideoMarkerKindSchema>;
+
+export const VideoMarkerCreatorSchema = z.enum(['agent', 'user']);
+export type VideoMarkerCreator = z.infer<typeof VideoMarkerCreatorSchema>;
 
 export const AttachmentKindSchema = z.enum(['reference', 'snapshot']);
 export type AttachmentKind = z.infer<typeof AttachmentKindSchema>;
@@ -169,6 +188,45 @@ export const ImagePageAnchorSchema = z.object({
 });
 export type ImagePageAnchor = z.infer<typeof ImagePageAnchorSchema>;
 
+export const VideoPointAnchorSchema = z.object({
+  kind: z.literal('video-point'),
+  timeMs: z.number().finite().min(0),
+  frame: z.number().int().min(0).optional(),
+  xPct: z.number().finite().min(0).max(100),
+  yPct: z.number().finite().min(0).max(100),
+  videoWidth: z.number().int().positive(),
+  videoHeight: z.number().int().positive(),
+  segmentId: z.string().min(1).optional(),
+  subtitleExcerpt: z.string().optional(),
+});
+export type VideoPointAnchor = z.infer<typeof VideoPointAnchorSchema>;
+
+export const VideoRegionAnchorSchema = z.object({
+  kind: z.literal('video-region'),
+  timeMs: z.number().finite().min(0),
+  frame: z.number().int().min(0).optional(),
+  xPct: z.number().finite().min(0).max(100),
+  yPct: z.number().finite().min(0).max(100),
+  wPct: z.number().finite().min(0).max(100),
+  hPct: z.number().finite().min(0).max(100),
+  videoWidth: z.number().int().positive(),
+  videoHeight: z.number().int().positive(),
+  segmentId: z.string().min(1).optional(),
+  subtitleExcerpt: z.string().optional(),
+});
+export type VideoRegionAnchor = z.infer<typeof VideoRegionAnchorSchema>;
+
+export const VideoTranscriptAnchorSchema = z.object({
+  kind: z.literal('video-transcript'),
+  segmentId: z.string().min(1),
+  startMs: z.number().finite().min(0),
+  endMs: z.number().finite().min(0),
+  originalText: z.string(),
+  editedText: z.string().optional(),
+  selectedText: z.string().optional(),
+});
+export type VideoTranscriptAnchor = z.infer<typeof VideoTranscriptAnchorSchema>;
+
 export const AnchorSchema = z.discriminatedUnion('kind', [
   WebElementAnchorSchema,
   WebRegionAnchorSchema,
@@ -176,6 +234,9 @@ export const AnchorSchema = z.discriminatedUnion('kind', [
   ImagePointAnchorSchema,
   ImageRegionAnchorSchema,
   ImagePageAnchorSchema,
+  VideoPointAnchorSchema,
+  VideoRegionAnchorSchema,
+  VideoTranscriptAnchorSchema,
 ]);
 export type Anchor = z.infer<typeof AnchorSchema>;
 export type AnchorKind = Anchor['kind'];
@@ -187,6 +248,9 @@ const ANCHOR_KIND_TO_TYPE: Record<AnchorKind, AnchorType> = {
   'image-point': 'point',
   'image-region': 'region',
   'image-page': 'page',
+  'video-point': 'point',
+  'video-region': 'region',
+  'video-transcript': 'transcript',
 };
 
 export function deriveAnchorType(anchor: Anchor): AnchorType {
@@ -215,9 +279,24 @@ export const ImageTargetMetaSchema = z.object({
 });
 export type ImageTargetMeta = z.infer<typeof ImageTargetMetaSchema>;
 
+export const VideoTargetMetaSchema = z.object({
+  kind: z.literal('video'),
+  originalPath: z.string().min(1).optional(),
+  absPath: z.string().min(1),
+  mimeType: z.string().min(1).optional(),
+  durationMs: z.number().finite().nonnegative().nullable().optional(),
+  fps: z.number().finite().positive().nullable().optional(),
+  width: z.number().int().positive().nullable().optional(),
+  height: z.number().int().positive().nullable().optional(),
+  sizeBytes: z.number().int().nonnegative().optional(),
+  sourceManifestPath: z.string().min(1).optional(),
+});
+export type VideoTargetMeta = z.infer<typeof VideoTargetMetaSchema>;
+
 export const TargetMetaSchema = z.discriminatedUnion('kind', [
   WebTargetMetaSchema,
   ImageTargetMetaSchema,
+  VideoTargetMetaSchema,
 ]);
 export type TargetMeta = z.infer<typeof TargetMetaSchema>;
 
@@ -395,12 +474,171 @@ export const AttachmentResponseSchema = z.object({
 });
 export type AttachmentResponse = z.infer<typeof AttachmentResponseSchema>;
 
+// ---------------------------------------------------------------------------
+// Video Annotation Entities & DTOs
+// ---------------------------------------------------------------------------
+
+export const VideoSegmentInputSchema = z.object({
+  id: z.string().min(1).optional(),
+  seqNo: z.number().int().positive().optional(),
+  startMs: z.number().finite().nonnegative(),
+  endMs: z.number().finite().nonnegative(),
+  startFrame: z.number().int().nonnegative().nullable().optional(),
+  endFrame: z.number().int().nonnegative().nullable().optional(),
+  speaker: z.string().nullable().optional(),
+  originalText: z.string(),
+  editedText: z.string().nullable().optional(),
+  approved: z.boolean().optional(),
+});
+export type VideoSegmentInput = z.infer<typeof VideoSegmentInputSchema>;
+
+export const VideoSegmentRecordSchema = z.object({
+  id: z.string().min(1),
+  targetId: z.string().min(1),
+  seqNo: z.number().int().positive(),
+  startMs: z.number().finite().nonnegative(),
+  endMs: z.number().finite().nonnegative(),
+  startFrame: z.number().int().nonnegative().nullable(),
+  endFrame: z.number().int().nonnegative().nullable(),
+  speaker: z.string().nullable(),
+  originalText: z.string(),
+  editedText: z.string().nullable(),
+  approved: z.boolean(),
+  updatedAt: z.string().min(1),
+});
+export type VideoSegmentRecord = z.infer<typeof VideoSegmentRecordSchema>;
+
+export const VideoMarkerInputSchema = z.object({
+  id: z.string().min(1).optional(),
+  kind: VideoMarkerKindSchema.optional(),
+  label: z.string().trim().min(1),
+  summary: z.string().nullable().optional(),
+  timeMs: z.number().finite().nonnegative(),
+  frame: z.number().int().nonnegative().nullable().optional(),
+  xPct: z.number().finite().min(0).max(100).nullable().optional(),
+  yPct: z.number().finite().min(0).max(100).nullable().optional(),
+  createdBy: VideoMarkerCreatorSchema.optional(),
+});
+export type VideoMarkerInput = z.infer<typeof VideoMarkerInputSchema>;
+
+export const VideoMarkerRecordSchema = z.object({
+  id: z.string().min(1),
+  targetId: z.string().min(1),
+  kind: VideoMarkerKindSchema,
+  label: z.string().min(1),
+  summary: z.string().nullable(),
+  timeMs: z.number().finite().nonnegative(),
+  frame: z.number().int().nonnegative().nullable(),
+  xPct: z.number().finite().min(0).max(100).nullable(),
+  yPct: z.number().finite().min(0).max(100).nullable(),
+  createdBy: VideoMarkerCreatorSchema,
+  createdAt: z.string().min(1),
+});
+export type VideoMarkerRecord = z.infer<typeof VideoMarkerRecordSchema>;
+
+export const VideoSegmentStatsSchema = z.object({
+  total: z.number().int().nonnegative(),
+  approved: z.number().int().nonnegative(),
+  edited: z.number().int().nonnegative(),
+  unapprovedEdited: z.number().int().nonnegative(),
+});
+export type VideoSegmentStats = z.infer<typeof VideoSegmentStatsSchema>;
+
+export const VideoDataResponseSchema = z.object({
+  target: TargetRecordSchema,
+  segments: z.array(VideoSegmentRecordSchema),
+  markers: z.array(VideoMarkerRecordSchema),
+  stats: VideoSegmentStatsSchema,
+});
+export type VideoDataResponse = z.infer<typeof VideoDataResponseSchema>;
+
+export const UpsertVideoTargetRequestSchema = z.object({
+  title: z.string().trim().min(1),
+  ref: z.string().trim().min(1),
+  meta: VideoTargetMetaSchema,
+  segments: z.array(VideoSegmentInputSchema).optional(),
+  markers: z.array(VideoMarkerInputSchema).optional(),
+});
+export type UpsertVideoTargetRequest = z.infer<
+  typeof UpsertVideoTargetRequestSchema
+>;
+
+export const VideoImportManifestItemSchema = z.object({
+  path: z.string().trim().min(1),
+  title: z.string().trim().min(1).optional(),
+  fps: z.number().finite().positive().optional(),
+  durationMs: z.number().finite().nonnegative().optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional(),
+  segments: z.array(VideoSegmentInputSchema).optional(),
+  markers: z.array(VideoMarkerInputSchema).optional(),
+});
+export type VideoImportManifestItem = z.infer<
+  typeof VideoImportManifestItemSchema
+>;
+
+export const VideoImportManifestSchema = z.object({
+  version: z.number().int().positive().optional(),
+  videos: z.array(VideoImportManifestItemSchema),
+});
+export type VideoImportManifest = z.infer<typeof VideoImportManifestSchema>;
+
+export const UpdateVideoSegmentRequestSchema = z.object({
+  editedText: z.string().nullable().optional(),
+  approved: z.boolean().optional(),
+});
+export type UpdateVideoSegmentRequest = z.infer<
+  typeof UpdateVideoSegmentRequestSchema
+>;
+
+export const ApproveAllSegmentsRequestSchema = z.object({
+  approved: z.boolean(),
+});
+export type ApproveAllSegmentsRequest = z.infer<
+  typeof ApproveAllSegmentsRequestSchema
+>;
+
+export const CreateVideoMarkerRequestSchema = z.object({
+  kind: VideoMarkerKindSchema,
+  label: z.string().trim().min(1),
+  summary: z.string().nullable().optional(),
+  timeMs: z.number().finite().nonnegative(),
+  frame: z.number().int().nonnegative().nullable().optional(),
+  xPct: z.number().finite().min(0).max(100).nullable().optional(),
+  yPct: z.number().finite().min(0).max(100).nullable().optional(),
+  createdBy: VideoMarkerCreatorSchema.optional(),
+});
+export type CreateVideoMarkerRequest = z.infer<
+  typeof CreateVideoMarkerRequestSchema
+>;
+
+export const VideoTranscriptDiffItemSchema = z.object({
+  targetId: z.string().min(1),
+  targetTitle: z.string().min(1),
+  targetRef: z.string().min(1),
+  videoAbsPath: z.string().min(1).optional(),
+  segmentId: z.string().min(1),
+  seqNo: z.number().int().positive(),
+  startMs: z.number().finite().nonnegative(),
+  endMs: z.number().finite().nonnegative(),
+  startFrame: z.number().int().nonnegative().nullable().optional(),
+  endFrame: z.number().int().nonnegative().nullable().optional(),
+  speaker: z.string().nullable().optional(),
+  originalText: z.string(),
+  editedText: z.string(),
+  approved: z.boolean(),
+});
+export type VideoTranscriptDiffItem = z.infer<
+  typeof VideoTranscriptDiffItemSchema
+>;
+
 export const ExportPayloadSchema = z.object({
   workspacePath: z.string().min(1),
   targetUrl: z.string().nullable(),
   exportedAt: z.string().min(1),
   count: z.number().int().nonnegative(),
   remarks: z.array(RemarkWithRelationsSchema),
+  transcriptDiffs: z.array(VideoTranscriptDiffItemSchema).optional(),
 });
 export type ExportPayload = z.infer<typeof ExportPayloadSchema>;
 

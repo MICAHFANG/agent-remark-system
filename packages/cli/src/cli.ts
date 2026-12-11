@@ -10,6 +10,7 @@ import {
   RemarkStatusSchema,
   detectImageMimeType,
   exportRemarks,
+  formatTimeMs,
   initArsWorkspace,
   openArsWorkspace,
   readImageDimensions,
@@ -17,7 +18,18 @@ import {
   type ArsServerModule,
   type ExportFormat,
   type RemarkStatusFilter,
+  type UpsertVideoTargetRequest,
+  type VideoDataResponse,
 } from '@ars/core';
+import {
+  buildVideoUpsertRequest,
+  computeTargetRef,
+  parseVideoDataFile,
+  parseVideoImportManifestFile,
+  probeVideoWithFfprobe,
+  resolveExistingVideoFile,
+  type VideoProbeFn,
+} from './video.js';
 
 export interface SignalTarget {
   once(signal: 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
@@ -29,6 +41,7 @@ export interface CliIO {
   stdout?: (chunk: string) => void;
   stderr?: (chunk: string) => void;
   loadServerModule?: () => Promise<ArsServerModule>;
+  probeVideo?: VideoProbeFn;
   skillSourcePath?: string;
   signalTarget?: SignalTarget | null;
   exit?: (code: number) => void;
@@ -73,6 +86,46 @@ function parsePort(raw: string, flagName: string): number {
     throw new Error(`Invalid ${flagName}: ${port} (must be between 1 and 65535)`);
   }
   return port;
+}
+
+function parsePositiveNumber(raw: string, flagName: string): number {
+  const num = Number(raw.trim());
+  if (!Number.isFinite(num) || num <= 0) {
+    throw new Error(`Invalid ${flagName}: "${raw}" (must be a positive number)`);
+  }
+  return num;
+}
+
+function formatVideoSummaryLine(
+  verb: 'Registered' | 'Updated',
+  res: VideoDataResponse,
+): string {
+  const durationMs =
+    res.target.meta?.kind === 'video' ? res.target.meta.durationMs : null;
+  const durationText =
+    durationMs !== null && durationMs !== undefined
+      ? formatTimeMs(durationMs)
+      : 'unknown duration';
+  return `${verb} video target ${res.target.id}: ${res.target.title} (${durationText}, ${res.segments.length} segments, ${res.markers.length} markers)`;
+}
+
+function upsertVideoBatch(
+  workspaceRoot: string,
+  requests: readonly UpsertVideoTargetRequest[],
+): Array<{ existed: boolean; result: VideoDataResponse }> {
+  const ws = openArsWorkspace(workspaceRoot);
+  try {
+    const tx = ws.db.sqlite.transaction(() =>
+      requests.map((req) => {
+        const existed = Boolean(ws.repo.getTargetByRef('video', req.ref));
+        const result = ws.repo.upsertVideoTarget(req);
+        return { existed, result };
+      }),
+    );
+    return tx.immediate();
+  } finally {
+    ws.close();
+  }
 }
 
 function truncateText(text: string, maxLen = 60): string {
@@ -137,25 +190,29 @@ function isAddrInUseError(err: unknown): boolean {
 
 const GUIDE_TEXT = `# ARS (AgentRemarkSystem) Guide
 
-ARS stores visual review remarks in \`<project>/.ars/ars.db\` (SQLite WAL) and
-reference images in \`<project>/.ars/attachments/\`. All commands automatically
+ARS stores visual & video review remarks in \`<project>/.ars/ars.db\` (SQLite WAL) and
+reference/frame snapshot images in \`<project>/.ars/attachments/\`. All commands automatically
 walk up directories from \`cwd\` to locate the nearest \`.ars/ars.db\`.
 
 ## Recommended Agent Workflow
-1. Pull open remarks in one batch:
+1. Pull open remarks (and unapproved video transcript edits) in one batch:
    ars pull --status open --format md
-2. Inspect every attachment \`abs_path\` (and target image file) with \`read_file\`.
-3. Locate the exact element/region via the anchor fields:
+2. Inspect every attachment \`abs_path\` (and target image file or auto-captured video frame snapshot) with \`read_file\`.
+3. Locate the exact element/region/frame/segment via the anchor fields:
    - Web: \`web-element\`, \`web-region\`, \`web-page\` (selector, fallbackSelectors, sectionTitle, textExcerpt, rect, viewport, scroll)
    - Image: \`image-point\`, \`image-region\`, \`image-page\` (xPct, yPct, wPct, hPct, naturalWidth, naturalHeight)
-4. Implement fixes and verify.
-5. Write back resolution notes:
+   - Video: \`video-point\`, \`video-region\` (timeMs as MM:SS.mmm, frame #N, xPct, yPct, wPct, hPct, videoWidth, videoHeight, segmentId, subtitleExcerpt, frame snapshot \`abs_path\`), \`video-transcript\` (segmentId, startMs–endMs, originalText, editedText, selectedText)
+4. Check \`Transcript Edits\` (\`transcriptDiffs\` in JSON) for unapproved inline subtitle edits made by reviewers.
+5. Implement fixes and verify.
+6. Write back resolution notes:
    ars resolve <seq_no...> --note "<summary of changes and verification>"
 
 ## Commands
 - ars init [--target <url>] [--keep-tracked]
 - ars serve [--target <url>] [--port 4321] [--proxy-port 4322]
 - ars add-image <path...> [--title <title>]
+- ars add-video <paths...> [--title <title>] [--data <jsonPath>] [--subtitles <path>] [--fps <fps>]
+- ars import-videos <manifestPath>
 - ars list [--status open|in_progress|resolved|dismissed|all] [--target <id>] [--json]
 - ars pull [--status open|in_progress|resolved|dismissed|all] [--format md|json] [--ids 1,2] [--target <id>]
 - ars resolve <seq_no...> --note "<fix note>"
@@ -177,6 +234,7 @@ export async function runCli(
   const writeOut = io.stdout ?? ((s: string) => process.stdout.write(s));
   const writeErr = io.stderr ?? ((s: string) => process.stderr.write(s));
   const loadServer = io.loadServerModule ?? defaultLoadServerModule;
+  const probeVideo = io.probeVideo ?? probeVideoWithFfprobe;
 
   const program = new Command();
   program
@@ -329,12 +387,7 @@ export async function runCli(
           }
 
           const dims = readImageDimensions(buffer);
-          const rel = path.relative(workspaceRoot, absPath);
-          const isInsideWorkspace =
-            rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel);
-          const ref = isInsideWorkspace
-            ? rel.split(path.sep).join('/')
-            : absPath;
+          const ref = computeTargetRef(workspaceRoot, absPath);
           const title = opts.title ?? path.basename(absPath);
 
           const meta = {
@@ -370,6 +423,139 @@ export async function runCli(
       } finally {
         ws.close();
       }
+    });
+
+  // 3b. ars add-video
+  program
+    .command('add-video <paths...>')
+    .description('Register one or more local videos as review targets')
+    .option(
+      '--title <title>',
+      'Custom target title (only when registering a single video)',
+    )
+    .option(
+      '--data <jsonPath>',
+      'Single-video JSON or 1-item VideoImportManifest JSON (only when registering a single video)',
+    )
+    .option(
+      '--subtitles <path>',
+      'Subtitle file (.srt, .vtt, .json) (only when registering a single video)',
+    )
+    .option('--fps <fps>', 'Override video frame rate (frames per second)')
+    .action(
+      (
+        videoPaths: string[],
+        opts: {
+          title?: string;
+          data?: string;
+          subtitles?: string;
+          fps?: string;
+        },
+      ) => {
+        if (
+          videoPaths.length > 1 &&
+          (opts.title || opts.data || opts.subtitles)
+        ) {
+          throw new Error(
+            '--title, --data, and --subtitles can only be used when adding a single video.',
+          );
+        }
+
+        const cliFps =
+          opts.fps !== undefined
+            ? parsePositiveNumber(opts.fps, '--fps')
+            : undefined;
+
+        const workspaceRoot = requireArsRoot(cwd);
+
+        const dataAbsPath = opts.data
+          ? path.resolve(cwd, opts.data)
+          : undefined;
+        const dataItem = dataAbsPath
+          ? parseVideoDataFile(dataAbsPath, videoPaths[0]!)
+          : undefined;
+
+        const subtitlesAbsPath = opts.subtitles
+          ? path.resolve(cwd, opts.subtitles)
+          : undefined;
+
+        const requests: UpsertVideoTargetRequest[] = videoPaths.map(
+          (rawPath) => {
+            const file = resolveExistingVideoFile(rawPath, [cwd]);
+            return buildVideoUpsertRequest({
+              workspaceRoot,
+              rawPath,
+              file,
+              title: opts.title ?? dataItem?.title,
+              fps: cliFps ?? dataItem?.fps,
+              durationMs: dataItem?.durationMs,
+              width: dataItem?.width,
+              height: dataItem?.height,
+              segments: dataItem?.segments,
+              markers: dataItem?.markers,
+              subtitlesAbsPath,
+              sourceManifestPath: dataAbsPath,
+              probeVideo,
+            });
+          },
+        );
+
+        const outcomes = upsertVideoBatch(workspaceRoot, requests);
+        for (const { existed, result } of outcomes) {
+          writeOut(
+            `${formatVideoSummaryLine(existed ? 'Updated' : 'Registered', result)}\n`,
+          );
+        }
+      },
+    );
+
+  // 3c. ars import-videos
+  program
+    .command('import-videos <manifestPath>')
+    .description(
+      'Import one or more videos with subtitles and AI highlight markers from a JSON manifest',
+    )
+    .action((manifestPath: string) => {
+      const workspaceRoot = requireArsRoot(cwd);
+      const manifestAbsPath = path.resolve(cwd, manifestPath);
+      const manifest = parseVideoImportManifestFile(manifestAbsPath);
+      const manifestDir = path.dirname(manifestAbsPath);
+
+      const requests: UpsertVideoTargetRequest[] = manifest.videos.map(
+        (item) => {
+          const file = resolveExistingVideoFile(item.path, [manifestDir, cwd]);
+          return buildVideoUpsertRequest({
+            workspaceRoot,
+            rawPath: item.path,
+            file,
+            title: item.title,
+            fps: item.fps,
+            durationMs: item.durationMs,
+            width: item.width,
+            height: item.height,
+            segments: item.segments,
+            markers: item.markers,
+            sourceManifestPath: manifestAbsPath,
+            probeVideo,
+          });
+        },
+      );
+
+      const outcomes = upsertVideoBatch(workspaceRoot, requests);
+      let totalSegments = 0;
+      let totalMarkers = 0;
+      for (const { existed, result } of outcomes) {
+        totalSegments += result.segments.length;
+        totalMarkers += result.markers.length;
+        writeOut(
+          `${formatVideoSummaryLine(existed ? 'Updated' : 'Registered', result)}\n`,
+        );
+      }
+
+      const manifestRef = computeTargetRef(workspaceRoot, manifestAbsPath);
+      writeOut(
+        `Imported ${outcomes.length} video(s) from ${manifestRef} (${totalSegments} segments, ${totalMarkers} markers total).\n`,
+      );
     });
 
   // 4. ars list
@@ -449,7 +635,7 @@ export async function runCli(
   program
     .command('pull')
     .description(
-      'Batch-export remarks with exact DOM/image anchors and absolute attachment paths',
+      'Batch-export remarks with exact DOM/image/video anchors, transcript diffs, and absolute attachment paths',
     )
     .option(
       '--status <status>',
@@ -494,7 +680,13 @@ export async function runCli(
             targetId: opts.target,
             ids,
           });
-          writeOut(`${exportRemarks(meta, remarks, format)}\n`);
+          const transcriptDiffs = ws.repo.listVideoTranscriptDiffs({
+            targetId: opts.target,
+            includeApproved: false,
+          });
+          writeOut(
+            `${exportRemarks(meta, remarks, format, undefined, transcriptDiffs)}\n`,
+          );
         } finally {
           ws.close();
         }

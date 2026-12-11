@@ -6,6 +6,8 @@ import type {
   RemarkStatusFilter,
   RemarkWithRelations,
   TargetRecord,
+  VideoPointAnchor,
+  VideoRegionAnchor,
 } from '@ars/core/types';
 
 export type AsyncResource<T> =
@@ -26,9 +28,18 @@ export type SidebarScope = 'current' | 'all';
 
 export type StageSelection =
   | { kind: 'web' }
-  | { kind: 'image'; targetId: string };
+  | { kind: 'image'; targetId: string }
+  | { kind: 'video'; targetId: string };
+
+export interface FocusRequest {
+  remarkId: string;
+  nonce: number;
+  timeMs?: number;
+  segmentId?: string;
+}
 
 export type CanvasDraftAnchor = ImagePointAnchor | ImageRegionAnchor;
+export type VideoDraftAnchor = VideoPointAnchor | VideoRegionAnchor;
 
 export interface DraftImageAttachment {
   id: string;

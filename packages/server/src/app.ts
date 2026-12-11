@@ -5,6 +5,7 @@ import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 import { ZodError, z } from 'zod';
 import {
+  ApproveAllSegmentsRequestSchema,
   ArsError,
   ArsLimitExceededError,
   ArsNotFoundError,
@@ -12,6 +13,7 @@ import {
   ArsValidationError,
   CreateRemarkRequestSchema,
   CreateTargetRequestSchema,
+  CreateVideoMarkerRequestSchema,
   ExportFormatSchema,
   ListRemarksQuerySchema,
   MAX_ATTACHMENTS_PER_REMARK,
@@ -20,7 +22,9 @@ import {
   TargetKindSchema,
   UpdateRemarkRequestSchema,
   UpdateTargetRequestSchema,
+  UpdateVideoSegmentRequestSchema,
   UpdateWorkspaceConfigRequestSchema,
+  UpsertVideoTargetRequestSchema,
   buildExportPayload,
   deleteAttachmentFile,
   formatRemarksJson,
@@ -33,6 +37,8 @@ import {
   type HealthResponse,
   type ListRemarksQuery,
   type RemarkWithRelations,
+  type TargetKind,
+  type TargetRecord,
 } from '@ars/core';
 import type { ProxyController } from './proxy.js';
 import {
@@ -49,6 +55,10 @@ import {
   readSafeAttachmentFile,
   type ParsedImageUpload,
 } from './uploads.js';
+import {
+  buildVideoStreamResponse,
+  resolveRegisteredTargetVideoFile,
+} from './video.js';
 
 export interface CreateArsAppOptions {
   repo: ArsRepository;
@@ -208,6 +218,14 @@ function resolveRemarkByParam(
   return null;
 }
 
+function requireVideoTarget(repo: ArsRepository, targetId: string): TargetRecord {
+  const target = repo.getTargetById(targetId);
+  if (!target || target.kind !== 'video') {
+    throw new ArsNotFoundError(`Video target "${targetId}" not found.`);
+  }
+  return target;
+}
+
 function buildImageBinaryResponse(
   buffer: Buffer,
   mimeType: string,
@@ -329,8 +347,9 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
     '/api/*',
     cors({
       origin: (origin) => (isAllowedLocalOrigin(origin) ? origin : null),
-      allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+      allowMethods: ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Range'],
+      exposeHeaders: ['Content-Range', 'Accept-Ranges', 'Content-Length'],
       credentials: true,
       maxAge: 86400,
     }),
@@ -428,7 +447,7 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
 
   app.get('/api/targets', (c) => {
     const kindRaw = c.req.query('kind');
-    let kind: 'web' | 'image' | undefined;
+    let kind: TargetKind | undefined;
     if (kindRaw !== undefined && kindRaw.trim().length > 0) {
       const parsed = TargetKindSchema.safeParse(kindRaw.trim());
       if (!parsed.success) {
@@ -493,6 +512,12 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
     }
   });
 
+  app.post('/api/targets/video', async (c) => {
+    const body = await readJsonBody(c, UpsertVideoTargetRequestSchema);
+    const videoData = repo.upsertVideoTarget(body);
+    return c.json({ target: videoData.target, videoData }, 201);
+  });
+
   app.patch('/api/targets/:id', async (c) => {
     const id = c.req.param('id');
     const body = await readJsonBody(c, UpdateTargetRequestSchema);
@@ -539,6 +564,73 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
       file.mimeType,
       'private, max-age=60',
     );
+  });
+
+  app.on(['GET', 'HEAD'], '/api/targets/:id/video', (c) => {
+    const id = c.req.param('id');
+    const target = repo.getTargetById(id);
+    const videoFile = resolveRegisteredTargetVideoFile(target, id);
+    return buildVideoStreamResponse(videoFile, {
+      rangeHeader: c.req.header('range'),
+      headOnly: c.req.method.toUpperCase() === 'HEAD',
+    });
+  });
+
+  app.get('/api/targets/:id/video-data', (c) => {
+    const id = c.req.param('id');
+    requireVideoTarget(repo, id);
+    const videoData = repo.getVideoData(id);
+    if (!videoData) {
+      throw new ArsNotFoundError(`Video target "${id}" not found.`);
+    }
+    return c.json(videoData);
+  });
+
+  app.post('/api/targets/:id/segments/approve-all', async (c) => {
+    const id = c.req.param('id');
+    const body = await readJsonBody(c, ApproveAllSegmentsRequestSchema);
+    requireVideoTarget(repo, id);
+    const result = repo.approveAllVideoSegments(id, body.approved);
+    return c.json(result);
+  });
+
+  app.patch('/api/targets/:id/segments/:segmentId', async (c) => {
+    const id = c.req.param('id');
+    const segmentId = c.req.param('segmentId');
+    const body = await readJsonBody(c, UpdateVideoSegmentRequestSchema);
+    requireVideoTarget(repo, id);
+    const segment = repo.updateVideoSegment(id, segmentId, body);
+    if (!segment) {
+      throw new ArsNotFoundError(
+        `Video segment "${segmentId}" not found for target "${id}".`,
+      );
+    }
+    const videoData = repo.getVideoData(id);
+    if (!videoData) {
+      throw new ArsNotFoundError(`Video target "${id}" not found.`);
+    }
+    return c.json({ segment, stats: videoData.stats });
+  });
+
+  app.post('/api/targets/:id/markers', async (c) => {
+    const id = c.req.param('id');
+    const body = await readJsonBody(c, CreateVideoMarkerRequestSchema);
+    requireVideoTarget(repo, id);
+    const marker = repo.createVideoMarker(id, body);
+    return c.json({ marker }, 201);
+  });
+
+  app.delete('/api/targets/:id/markers/:markerId', (c) => {
+    const id = c.req.param('id');
+    const markerId = c.req.param('markerId');
+    requireVideoTarget(repo, id);
+    const deleted = repo.deleteVideoMarker(id, markerId);
+    if (!deleted) {
+      throw new ArsNotFoundError(
+        `Video marker "${markerId}" not found for target "${id}".`,
+      );
+    }
+    return c.json({ deleted: true });
   });
 
   // -------------------------------------------------------------------------
@@ -762,10 +854,19 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
       ...(targetId ? { targetId } : {}),
       ...(ids ? { ids } : {}),
     });
+    const transcriptDiffs = repo.listVideoTranscriptDiffs({
+      ...(targetId ? { targetId } : {}),
+      includeApproved: false,
+    });
     const exportedAt = new Date().toISOString();
 
     if (format === 'md') {
-      const markdown = formatRemarksMarkdown(meta, remarks, exportedAt);
+      const markdown = formatRemarksMarkdown(
+        meta,
+        remarks,
+        exportedAt,
+        transcriptDiffs,
+      );
       return new Response(markdown, {
         status: 200,
         headers: {
@@ -776,7 +877,12 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
     }
 
     if (isRaw) {
-      const jsonText = formatRemarksJson(meta, remarks, exportedAt);
+      const jsonText = formatRemarksJson(
+        meta,
+        remarks,
+        exportedAt,
+        transcriptDiffs,
+      );
       return new Response(jsonText, {
         status: 200,
         headers: {
@@ -786,7 +892,9 @@ export function createArsApp(options: CreateArsAppOptions): Hono {
       });
     }
 
-    return c.json(buildExportPayload(meta, remarks, exportedAt));
+    return c.json(
+      buildExportPayload(meta, remarks, exportedAt, transcriptDiffs),
+    );
   });
 
   // Explicit 404 JSON for unmatched /api/* routes

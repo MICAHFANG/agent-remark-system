@@ -1,15 +1,19 @@
 {
-  "generatedAt": "2026-12-11T01:24:20.844Z",
+  "generatedAt": "2026-12-11T04:21:19.055Z",
   "parser": "typescript-5.9.3",
-  "totalFiles": 44,
+  "totalFiles": 60,
   "importedBy": {
     "packages/cli/src/cli.ts": [
       "packages/cli/src/bin.ts"
+    ],
+    "packages/cli/src/video.ts": [
+      "packages/cli/src/cli.ts"
     ],
     "packages/core/src/errors.ts": [
       "packages/core/src/attachments.ts",
       "packages/core/src/index.ts",
       "packages/core/src/repository.ts",
+      "packages/core/src/video-subtitles.ts",
       "packages/core/src/workspace.ts"
     ],
     "packages/core/src/types.ts": [
@@ -19,10 +23,16 @@
       "packages/core/src/index.ts",
       "packages/core/src/repository.ts",
       "packages/core/src/schema.ts",
+      "packages/core/src/video-subtitles.ts",
       "packages/core/src/workspace.ts"
     ],
     "packages/core/src/schema.ts": [
       "packages/core/src/db.ts",
+      "packages/core/src/index.ts",
+      "packages/core/src/repository.ts"
+    ],
+    "packages/core/src/video-subtitles.ts": [
+      "packages/core/src/exporter.ts",
       "packages/core/src/index.ts",
       "packages/core/src/repository.ts"
     ],
@@ -65,6 +75,9 @@
     "packages/overlay/src/api.ts": [
       "packages/overlay/src/overlay-app.ts"
     ],
+    "packages/overlay/src/composer-utils.ts": [
+      "packages/overlay/src/overlay-app.ts"
+    ],
     "packages/overlay/src/route.ts": [
       "packages/overlay/src/overlay-app.ts"
     ],
@@ -79,6 +92,9 @@
       "packages/server/src/app.ts"
     ],
     "packages/server/src/uploads.ts": [
+      "packages/server/src/app.ts"
+    ],
+    "packages/server/src/video.ts": [
       "packages/server/src/app.ts"
     ],
     "packages/server/src/app.ts": [
@@ -105,13 +121,33 @@
     "packages/web/src/components/UploadImageTargetModal.tsx": [
       "packages/web/src/App.tsx"
     ],
+    "packages/web/src/components/video/VideoReviewStage.tsx": [
+      "packages/web/src/App.tsx"
+    ],
     "packages/web/src/components/WebStage.tsx": [
       "packages/web/src/App.tsx"
     ],
     "packages/web/src/lib/api.ts": [
       "packages/web/src/App.tsx",
       "packages/web/src/components/ImageCanvasStage.tsx",
-      "packages/web/src/components/RemarkDetailCard.tsx"
+      "packages/web/src/components/RemarkDetailCard.tsx",
+      "packages/web/src/components/video/VideoReviewStage.tsx",
+      "packages/web/src/components/video/useVideoData.ts",
+      "packages/web/src/components/video/video-utils.ts"
+    ],
+    "packages/web/src/lib/labels.ts": [
+      "packages/web/src/App.tsx",
+      "packages/web/src/components/ImageCanvasStage.tsx",
+      "packages/web/src/components/RemarkDetailCard.tsx",
+      "packages/web/src/components/RemarksSidebar.tsx",
+      "packages/web/src/components/TopCommandBar.tsx",
+      "packages/web/src/components/WebStage.tsx",
+      "packages/web/src/components/video/TranscriptSegmentCard.tsx",
+      "packages/web/src/components/video/VideoFrameComposer.tsx",
+      "packages/web/src/components/video/VideoFrameOverlay.tsx",
+      "packages/web/src/components/video/VideoReviewStage.tsx",
+      "packages/web/src/components/video/VideoTimeline.tsx",
+      "packages/web/src/components/video/VideoTranscriptPanel.tsx"
     ],
     "packages/web/src/types/workbench.ts": [
       "packages/web/src/App.tsx",
@@ -121,39 +157,76 @@
       "packages/web/src/components/RemarksSidebar.tsx",
       "packages/web/src/components/TopCommandBar.tsx",
       "packages/web/src/components/WebStage.tsx",
+      "packages/web/src/components/ui/DraftingRulers.tsx",
       "packages/web/src/components/ui/ImageUploader.tsx",
       "packages/web/src/components/ui/Toast.tsx",
+      "packages/web/src/components/video/VideoFrameComposer.tsx",
+      "packages/web/src/components/video/VideoFrameOverlay.tsx",
+      "packages/web/src/components/video/VideoReviewStage.tsx",
+      "packages/web/src/components/video/useVideoData.ts",
+      "packages/web/src/components/video/useVideoPlayback.ts",
       "packages/web/src/lib/files.ts",
       "packages/web/src/lib/labels.ts"
+    ],
+    "packages/web/src/components/video/video-utils.ts": [
+      "packages/web/src/App.tsx",
+      "packages/web/src/components/video/VideoFrameOverlay.tsx",
+      "packages/web/src/components/video/VideoReviewStage.tsx",
+      "packages/web/src/components/video/useVideoPlayback.ts"
     ],
     "packages/web/src/components/ui/Modal.tsx": [
       "packages/web/src/components/EmbedScriptModal.tsx",
       "packages/web/src/components/LightboxModal.tsx",
       "packages/web/src/components/UploadImageTargetModal.tsx"
     ],
+    "packages/web/src/lib/composer-utils.ts": [
+      "packages/web/src/components/ImageCanvasStage.tsx",
+      "packages/web/src/components/WebStage.tsx",
+      "packages/web/src/components/video/TranscriptSegmentCard.tsx",
+      "packages/web/src/components/video/VideoFrameComposer.tsx",
+      "packages/web/src/components/video/VideoReviewStage.tsx",
+      "packages/web/src/components/video/VideoTimeline.tsx",
+      "packages/web/src/components/video/useVideoPlayback.ts"
+    ],
     "packages/web/src/lib/files.ts": [
       "packages/web/src/components/ImageCanvasStage.tsx",
       "packages/web/src/components/UploadImageTargetModal.tsx",
-      "packages/web/src/components/ui/ImageUploader.tsx"
+      "packages/web/src/components/ui/ImageUploader.tsx",
+      "packages/web/src/components/video/VideoFrameComposer.tsx"
     ],
-    "packages/web/src/lib/labels.ts": [
+    "packages/web/src/components/ui/DraftingRulers.tsx": [
       "packages/web/src/components/ImageCanvasStage.tsx",
-      "packages/web/src/components/RemarkDetailCard.tsx",
-      "packages/web/src/components/RemarksSidebar.tsx",
-      "packages/web/src/components/TopCommandBar.tsx",
       "packages/web/src/components/WebStage.tsx"
     ],
     "packages/web/src/components/ui/Badge.tsx": [
-      "packages/web/src/components/ImageCanvasStage.tsx",
-      "packages/web/src/components/RemarkDetailCard.tsx",
-      "packages/web/src/components/TopCommandBar.tsx",
-      "packages/web/src/components/WebStage.tsx"
-    ],
-    "packages/web/src/components/ui/ImageUploader.tsx": [
-      "packages/web/src/components/ImageCanvasStage.tsx"
+      "packages/web/src/components/RemarkDetailCard.tsx"
     ],
     "packages/web/src/components/RemarkDetailCard.tsx": [
       "packages/web/src/components/RemarksSidebar.tsx"
+    ],
+    "packages/web/src/components/video/VideoEmptyState.tsx": [
+      "packages/web/src/components/video/VideoReviewStage.tsx"
+    ],
+    "packages/web/src/components/video/VideoFrameComposer.tsx": [
+      "packages/web/src/components/video/VideoReviewStage.tsx"
+    ],
+    "packages/web/src/components/video/VideoFrameOverlay.tsx": [
+      "packages/web/src/components/video/VideoReviewStage.tsx"
+    ],
+    "packages/web/src/components/video/VideoTimeline.tsx": [
+      "packages/web/src/components/video/VideoReviewStage.tsx"
+    ],
+    "packages/web/src/components/video/VideoTranscriptPanel.tsx": [
+      "packages/web/src/components/video/VideoReviewStage.tsx"
+    ],
+    "packages/web/src/components/video/useVideoData.ts": [
+      "packages/web/src/components/video/VideoReviewStage.tsx"
+    ],
+    "packages/web/src/components/video/useVideoPlayback.ts": [
+      "packages/web/src/components/video/VideoReviewStage.tsx"
+    ],
+    "packages/web/src/components/video/TranscriptSegmentCard.tsx": [
+      "packages/web/src/components/video/VideoTranscriptPanel.tsx"
     ],
     "packages/web/src/App.tsx": [
       "packages/web/src/main.tsx"
@@ -169,11 +242,28 @@
       "exports": []
     },
     "packages/cli/src/cli.ts": {
-      "deps": [],
+      "deps": [
+        "packages/cli/src/video.ts"
+      ],
       "components": [],
       "hooks": [],
       "exports": [
         "runCli"
+      ]
+    },
+    "packages/cli/src/video.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "VIDEO_MIME_BY_EXT",
+        "SUPPORTED_VIDEO_EXTENSIONS",
+        "computeTargetRef",
+        "probeVideoWithFfprobe",
+        "resolveExistingVideoFile",
+        "parseVideoDataFile",
+        "parseVideoImportManifestFile",
+        "buildVideoUpsertRequest"
       ]
     },
     "packages/core/src/attachments.ts": {
@@ -215,7 +305,8 @@
     },
     "packages/core/src/exporter.ts": {
       "deps": [
-        "packages/core/src/types.ts"
+        "packages/core/src/types.ts",
+        "packages/core/src/video-subtitles.ts"
       ],
       "components": [],
       "hooks": [],
@@ -235,6 +326,7 @@
         "packages/core/src/attachments.ts",
         "packages/core/src/repository.ts",
         "packages/core/src/workspace.ts",
+        "packages/core/src/video-subtitles.ts",
         "packages/core/src/exporter.ts"
       ],
       "components": [],
@@ -248,6 +340,7 @@
         "packages/core/src/errors.ts",
         "packages/core/src/schema.ts",
         "packages/core/src/types.ts",
+        "packages/core/src/video-subtitles.ts",
         "packages/core/src/workspace.ts"
       ],
       "components": [],
@@ -269,6 +362,8 @@
         "targetsTable",
         "remarksTable",
         "attachmentsTable",
+        "videoSegmentsTable",
+        "videoMarkersTable",
         "arsSchema"
       ]
     },
@@ -285,6 +380,8 @@
         "RemarkCategorySchema",
         "RemarkSeveritySchema",
         "AnchorTypeSchema",
+        "VideoMarkerKindSchema",
+        "VideoMarkerCreatorSchema",
         "AttachmentKindSchema",
         "ExportFormatSchema",
         "RemarkStatusFilterSchema",
@@ -299,10 +396,14 @@
         "ImagePointAnchorSchema",
         "ImageRegionAnchorSchema",
         "ImagePageAnchorSchema",
+        "VideoPointAnchorSchema",
+        "VideoRegionAnchorSchema",
+        "VideoTranscriptAnchorSchema",
         "AnchorSchema",
         "deriveAnchorType",
         "WebTargetMetaSchema",
         "ImageTargetMetaSchema",
+        "VideoTargetMetaSchema",
         "TargetMetaSchema",
         "MetaRecordSchema",
         "TargetRecordSchema",
@@ -324,8 +425,36 @@
         "ResolveRemarksRequestSchema",
         "ResolveRemarksResponseSchema",
         "AttachmentResponseSchema",
+        "VideoSegmentInputSchema",
+        "VideoSegmentRecordSchema",
+        "VideoMarkerInputSchema",
+        "VideoMarkerRecordSchema",
+        "VideoSegmentStatsSchema",
+        "VideoDataResponseSchema",
+        "UpsertVideoTargetRequestSchema",
+        "VideoImportManifestItemSchema",
+        "VideoImportManifestSchema",
+        "UpdateVideoSegmentRequestSchema",
+        "ApproveAllSegmentsRequestSchema",
+        "CreateVideoMarkerRequestSchema",
+        "VideoTranscriptDiffItemSchema",
         "ExportPayloadSchema",
         "ApiErrorResponseSchema"
+      ]
+    },
+    "packages/core/src/video-subtitles.ts": {
+      "deps": [
+        "packages/core/src/errors.ts",
+        "packages/core/src/types.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "msToFrame",
+        "formatTimeMs",
+        "parseSrt",
+        "parseVtt",
+        "parseSubtitleFileContent"
       ]
     },
     "packages/core/src/workspace.ts": {
@@ -373,6 +502,16 @@
         "resolveOverlayConfig"
       ]
     },
+    "packages/overlay/src/composer-utils.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "computeSmartPopoverPosition",
+        "detectCommandTrigger",
+        "stripCommandTrigger"
+      ]
+    },
     "packages/overlay/src/index.ts": {
       "deps": [
         "packages/overlay/src/overlay-app.ts"
@@ -385,6 +524,7 @@
       "deps": [
         "packages/overlay/src/anchor.ts",
         "packages/overlay/src/api.ts",
+        "packages/overlay/src/composer-utils.ts",
         "packages/overlay/src/route.ts",
         "packages/overlay/src/selector.ts",
         "packages/overlay/src/styles.ts",
@@ -465,7 +605,8 @@
         "DEFAULT_ARS_API_BASE",
         "PENDING_FOCUS_STORAGE_KEY",
         "REMARK_CATEGORIES",
-        "REMARK_SEVERITIES"
+        "REMARK_SEVERITIES",
+        "REMARK_STATUS_LABELS"
       ]
     },
     "packages/overlay/vitest.config.ts": {
@@ -478,7 +619,8 @@
       "deps": [
         "packages/server/src/proxy.ts",
         "packages/server/src/static.ts",
-        "packages/server/src/uploads.ts"
+        "packages/server/src/uploads.ts",
+        "packages/server/src/video.ts"
       ],
       "components": [],
       "hooks": [],
@@ -547,6 +689,17 @@
         "readRegisteredTargetImageFile"
       ]
     },
+    "packages/server/src/video.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "getVideoMimeType",
+        "resolveRegisteredTargetVideoFile",
+        "parseByteRange",
+        "buildVideoStreamResponse"
+      ]
+    },
     "packages/web/src/App.tsx": {
       "deps": [
         "packages/web/src/components/EmbedScriptModal.tsx",
@@ -556,9 +709,12 @@
         "packages/web/src/components/TopCommandBar.tsx",
         "packages/web/src/components/ui/Toast.tsx",
         "packages/web/src/components/UploadImageTargetModal.tsx",
+        "packages/web/src/components/video/VideoReviewStage.tsx",
         "packages/web/src/components/WebStage.tsx",
         "packages/web/src/lib/api.ts",
-        "packages/web/src/types/workbench.ts"
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/video/video-utils.ts"
       ],
       "components": [
         {
@@ -601,11 +757,11 @@
     "packages/web/src/components/ImageCanvasStage.tsx": {
       "deps": [
         "packages/web/src/lib/api.ts",
+        "packages/web/src/lib/composer-utils.ts",
         "packages/web/src/lib/files.ts",
         "packages/web/src/lib/labels.ts",
         "packages/web/src/types/workbench.ts",
-        "packages/web/src/components/ui/Badge.tsx",
-        "packages/web/src/components/ui/ImageUploader.tsx"
+        "packages/web/src/components/ui/DraftingRulers.tsx"
       ],
       "components": [
         {
@@ -655,6 +811,16 @@
               "name": "onUploadNewImageTarget",
               "optional": false,
               "type": "(file: File) => Promise<void>"
+            },
+            {
+              "name": "onDeleteTarget",
+              "optional": true,
+              "type": "(target: TargetRecord) => void"
+            },
+            {
+              "name": "onOpenLightbox",
+              "optional": false,
+              "type": "(image: LightboxImage) => void"
             },
             {
               "name": "onNotify",
@@ -731,7 +897,7 @@
             {
               "name": "onTransitionStatus",
               "optional": false,
-              "type": "(remark: RemarkWithRelations, nextStatus: RemarkStatus) => void"
+              "type": "( remark: RemarkWithRelations, nextStatus: RemarkStatus, ) => void"
             },
             {
               "name": "onDelete",
@@ -838,8 +1004,7 @@
     "packages/web/src/components/TopCommandBar.tsx": {
       "deps": [
         "packages/web/src/lib/labels.ts",
-        "packages/web/src/types/workbench.ts",
-        "packages/web/src/components/ui/Badge.tsx"
+        "packages/web/src/types/workbench.ts"
       ],
       "components": [
         {
@@ -867,6 +1032,11 @@
             },
             {
               "name": "onDeleteImageTarget",
+              "optional": false,
+              "type": "(target: TargetRecord) => void"
+            },
+            {
+              "name": "onDeleteVideoTarget",
               "optional": false,
               "type": "(target: TargetRecord) => void"
             },
@@ -958,9 +1128,10 @@
     },
     "packages/web/src/components/WebStage.tsx": {
       "deps": [
+        "packages/web/src/lib/composer-utils.ts",
         "packages/web/src/lib/labels.ts",
         "packages/web/src/types/workbench.ts",
-        "packages/web/src/components/ui/Badge.tsx"
+        "packages/web/src/components/ui/DraftingRulers.tsx"
       ],
       "components": [
         {
@@ -1065,6 +1236,74 @@
             },
             {
               "name": "title",
+              "optional": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/ui/DraftingRulers.tsx": {
+      "deps": [
+        "packages/web/src/types/workbench.ts"
+      ],
+      "components": [
+        {
+          "name": "RULER_SIZE",
+          "props": []
+        },
+        {
+          "name": "DraftingRulers",
+          "props": [
+            {
+              "name": "visible",
+              "optional": true,
+              "type": "boolean"
+            },
+            {
+              "name": "originX",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "originY",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "scale",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "canvasWidth",
+              "optional": false,
+              "type": "number | null"
+            },
+            {
+              "name": "canvasHeight",
+              "optional": false,
+              "type": "number | null"
+            },
+            {
+              "name": "cursor",
+              "optional": false,
+              "type": "StageCursorPoint | null"
+            },
+            {
+              "name": "activeResize",
+              "optional": true,
+              "type": "boolean"
+            },
+            {
+              "name": "children",
+              "optional": false,
+              "type": "ReactNode"
+            },
+            {
+              "name": "className",
               "optional": true,
               "type": "string"
             }
@@ -1195,6 +1434,591 @@
       "hooks": [],
       "exports": []
     },
+    "packages/web/src/components/video/TranscriptSegmentCard.tsx": {
+      "deps": [
+        "packages/web/src/lib/composer-utils.ts",
+        "packages/web/src/lib/labels.ts"
+      ],
+      "components": [
+        {
+          "name": "TranscriptSegmentCard",
+          "props": [
+            {
+              "name": "segment",
+              "optional": false,
+              "type": "VideoSegmentRecord"
+            },
+            {
+              "name": "fps",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "isActive",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "isFocused",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "isEditing",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "isRemarking",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "isBusy",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "segmentRemarks",
+              "optional": false,
+              "type": "RemarkWithRelations[]"
+            },
+            {
+              "name": "segmentMarkers",
+              "optional": false,
+              "type": "VideoMarkerRecord[]"
+            },
+            {
+              "name": "selectedRemarkId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "registerRef",
+              "optional": false,
+              "type": "(el: HTMLDivElement | null) => void"
+            },
+            {
+              "name": "onSeek",
+              "optional": false,
+              "type": "(timeMs: number) => void"
+            },
+            {
+              "name": "onStartEdit",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onCancelEdit",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onSaveEdit",
+              "optional": false,
+              "type": "(editedText: string | null) => Promise<void>"
+            },
+            {
+              "name": "onToggleApprove",
+              "optional": false,
+              "type": "() => Promise<void>"
+            },
+            {
+              "name": "onToggleRemarkComposer",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onCreateRemark",
+              "optional": false,
+              "type": "(payload: { content: string; category: RemarkCategory; severity: RemarkSeverity…"
+            },
+            {
+              "name": "onSelectRemark",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onAnnotateFromMarker",
+              "optional": false,
+              "type": "(marker: VideoMarkerRecord) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/video/VideoEmptyState.tsx": {
+      "deps": [],
+      "components": [
+        {
+          "name": "VideoEmptyState",
+          "props": [
+            {
+              "name": "onNotify",
+              "optional": false,
+              "type": "(variant: 'info' | 'success' | 'error', message: string) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/video/VideoFrameComposer.tsx": {
+      "deps": [
+        "packages/web/src/lib/composer-utils.ts",
+        "packages/web/src/lib/files.ts",
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts"
+      ],
+      "components": [
+        {
+          "name": "VideoFrameComposer",
+          "props": [
+            {
+              "name": "anchor",
+              "optional": false,
+              "type": "VideoDraftAnchor"
+            },
+            {
+              "name": "openedAt",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "initialContent",
+              "optional": true,
+              "type": "string"
+            },
+            {
+              "name": "sourceMarkerLabel",
+              "optional": true,
+              "type": "string | null"
+            },
+            {
+              "name": "videoRect",
+              "optional": false,
+              "type": "{ left: number; top: number; width: number; height: number }"
+            },
+            {
+              "name": "viewportSize",
+              "optional": false,
+              "type": "{ width: number; height: number }"
+            },
+            {
+              "name": "submitting",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "onCancel",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onSubmit",
+              "optional": false,
+              "type": "(payload: { content: string; category: RemarkCategory; severity: RemarkSeverity…"
+            },
+            {
+              "name": "onOpenLightbox",
+              "optional": false,
+              "type": "(image: LightboxImage) => void"
+            },
+            {
+              "name": "onNotify",
+              "optional": false,
+              "type": "(variant: 'info' | 'success' | 'error', message: string) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/video/VideoFrameOverlay.tsx": {
+      "deps": [
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/video/video-utils.ts"
+      ],
+      "components": [
+        {
+          "name": "VideoFrameOverlay",
+          "props": [
+            {
+              "name": "rect",
+              "optional": false,
+              "type": "RenderedVideoRect"
+            },
+            {
+              "name": "dragRegion",
+              "optional": false,
+              "type": "VideoDragRegionState | null"
+            },
+            {
+              "name": "draftAnchor",
+              "optional": false,
+              "type": "VideoDraftAnchor | null"
+            },
+            {
+              "name": "remarks",
+              "optional": false,
+              "type": "RemarkWithRelations[]"
+            },
+            {
+              "name": "markers",
+              "optional": false,
+              "type": "VideoMarkerRecord[]"
+            },
+            {
+              "name": "selectedRemarkId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "pulsingRemarkId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "activeMarkerId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "onSelectRemark",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations, timeMs: number) => void"
+            },
+            {
+              "name": "onToggleMarker",
+              "optional": false,
+              "type": "(markerId: string | null) => void"
+            },
+            {
+              "name": "onAnnotateFromMarker",
+              "optional": false,
+              "type": "(marker: VideoMarkerRecord) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/video/VideoReviewStage.tsx": {
+      "deps": [
+        "packages/web/src/lib/api.ts",
+        "packages/web/src/lib/composer-utils.ts",
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/video/VideoEmptyState.tsx",
+        "packages/web/src/components/video/VideoFrameComposer.tsx",
+        "packages/web/src/components/video/VideoFrameOverlay.tsx",
+        "packages/web/src/components/video/VideoTimeline.tsx",
+        "packages/web/src/components/video/VideoTranscriptPanel.tsx",
+        "packages/web/src/components/video/useVideoData.ts",
+        "packages/web/src/components/video/useVideoPlayback.ts",
+        "packages/web/src/components/video/video-utils.ts"
+      ],
+      "components": [
+        {
+          "name": "VideoReviewStage",
+          "props": [
+            {
+              "name": "target",
+              "optional": false,
+              "type": "TargetRecord | null"
+            },
+            {
+              "name": "remarks",
+              "optional": false,
+              "type": "RemarkWithRelations[]"
+            },
+            {
+              "name": "annotationMode",
+              "optional": false,
+              "type": "AnnotationMode"
+            },
+            {
+              "name": "showPins",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "selectedRemarkId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "focusRequest",
+              "optional": false,
+              "type": "FocusRequest | null"
+            },
+            {
+              "name": "onSelectRemark",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onRemarkCreated",
+              "optional": false,
+              "type": "(remarkId: string) => Promise<void>"
+            },
+            {
+              "name": "onDeleteTarget",
+              "optional": true,
+              "type": "(target: TargetRecord) => void"
+            },
+            {
+              "name": "onOpenLightbox",
+              "optional": false,
+              "type": "(image: LightboxImage) => void"
+            },
+            {
+              "name": "onNotify",
+              "optional": false,
+              "type": "(variant: 'info' | 'success' | 'error', message: string) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/video/VideoTimeline.tsx": {
+      "deps": [
+        "packages/web/src/lib/composer-utils.ts",
+        "packages/web/src/lib/labels.ts"
+      ],
+      "components": [
+        {
+          "name": "VideoTimeline",
+          "props": [
+            {
+              "name": "currentTimeMs",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "durationMs",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "fps",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "isPlaying",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "playbackRate",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "muted",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "markers",
+              "optional": false,
+              "type": "VideoMarkerRecord[]"
+            },
+            {
+              "name": "remarks",
+              "optional": false,
+              "type": "RemarkWithRelations[]"
+            },
+            {
+              "name": "selectedRemarkId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "onTogglePlay",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onSeek",
+              "optional": false,
+              "type": "(timeMs: number) => void"
+            },
+            {
+              "name": "onStepFrame",
+              "optional": false,
+              "type": "(deltaFrames: number) => void"
+            },
+            {
+              "name": "onJumpSeconds",
+              "optional": false,
+              "type": "(deltaSeconds: number) => void"
+            },
+            {
+              "name": "onChangePlaybackRate",
+              "optional": false,
+              "type": "(rate: number) => void"
+            },
+            {
+              "name": "onToggleMute",
+              "optional": false,
+              "type": "() => void"
+            },
+            {
+              "name": "onSelectRemark",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onAnnotateFromMarker",
+              "optional": false,
+              "type": "(marker: VideoMarkerRecord) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/video/VideoTranscriptPanel.tsx": {
+      "deps": [
+        "packages/web/src/lib/labels.ts",
+        "packages/web/src/components/video/TranscriptSegmentCard.tsx"
+      ],
+      "components": [
+        {
+          "name": "VideoTranscriptPanel",
+          "props": [
+            {
+              "name": "segments",
+              "optional": false,
+              "type": "VideoSegmentRecord[]"
+            },
+            {
+              "name": "stats",
+              "optional": false,
+              "type": "VideoSegmentStats"
+            },
+            {
+              "name": "markers",
+              "optional": false,
+              "type": "VideoMarkerRecord[]"
+            },
+            {
+              "name": "remarks",
+              "optional": false,
+              "type": "RemarkWithRelations[]"
+            },
+            {
+              "name": "currentTimeMs",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "fps",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "selectedRemarkId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "focusSegmentId",
+              "optional": false,
+              "type": "string | null"
+            },
+            {
+              "name": "focusNonce",
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "name": "loading",
+              "optional": false,
+              "type": "boolean"
+            },
+            {
+              "name": "onSeek",
+              "optional": false,
+              "type": "(timeMs: number) => void"
+            },
+            {
+              "name": "onUpdateSegment",
+              "optional": false,
+              "type": "( segmentId: string, payload: UpdateVideoSegmentRequest, ) => Promise<void>"
+            },
+            {
+              "name": "onApproveAll",
+              "optional": false,
+              "type": "(approved: boolean) => Promise<void>"
+            },
+            {
+              "name": "onCreateTranscriptRemark",
+              "optional": false,
+              "type": "( segment: VideoSegmentRecord, payload: { content: string; category: RemarkCate…"
+            },
+            {
+              "name": "onSelectRemark",
+              "optional": false,
+              "type": "(remark: RemarkWithRelations) => void"
+            },
+            {
+              "name": "onAnnotateFromMarker",
+              "optional": false,
+              "type": "(marker: VideoMarkerRecord) => void"
+            }
+          ]
+        }
+      ],
+      "hooks": [],
+      "exports": []
+    },
+    "packages/web/src/components/video/useVideoData.ts": {
+      "deps": [
+        "packages/web/src/lib/api.ts",
+        "packages/web/src/types/workbench.ts"
+      ],
+      "components": [],
+      "hooks": [
+        "useVideoData"
+      ],
+      "exports": []
+    },
+    "packages/web/src/components/video/useVideoPlayback.ts": {
+      "deps": [
+        "packages/web/src/lib/composer-utils.ts",
+        "packages/web/src/types/workbench.ts",
+        "packages/web/src/components/video/video-utils.ts"
+      ],
+      "components": [],
+      "hooks": [
+        "useVideoPlayback"
+      ],
+      "exports": []
+    },
+    "packages/web/src/components/video/video-utils.ts": {
+      "deps": [
+        "packages/web/src/lib/api.ts"
+      ],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "computeContainedVideoRect",
+        "captureVideoFrameSnapshot",
+        "isTypingTargetElement"
+      ]
+    },
     "packages/web/src/lib/api.ts": {
       "deps": [],
       "components": [],
@@ -1213,8 +2037,26 @@
         "deleteAttachment",
         "exportRemarksMarkdown",
         "getTargetFileUrl",
+        "getVideoStreamUrl",
+        "getVideoData",
+        "upsertVideoTarget",
+        "updateVideoSegment",
+        "approveAllVideoSegments",
+        "createVideoMarker",
+        "deleteVideoMarker",
         "getAttachmentFileUrl",
         "resolveProxyUrl"
+      ]
+    },
+    "packages/web/src/lib/composer-utils.ts": {
+      "deps": [],
+      "components": [],
+      "hooks": [],
+      "exports": [
+        "clampNumber",
+        "computeSmartPopoverPosition",
+        "detectComposerCommandTrigger",
+        "stripCommandTrigger"
       ]
     },
     "packages/web/src/lib/files.ts": {
@@ -1246,8 +2088,16 @@
         "SEVERITY_OPTIONS",
         "SEVERITY_META",
         "VIEWPORT_PRESETS",
+        "VIDEO_MARKER_META",
+        "formatVideoTimeMs",
+        "formatVideoDurationShort",
+        "msToVideoFrame",
+        "getVideoAnchorTimeMs",
+        "getVideoAnchorSegmentId",
         "formatAnchorSummary",
-        "extractWorkspaceName"
+        "extractWorkspaceName",
+        "formatPortReadout",
+        "formatBrowserUrlHint"
       ]
     },
     "packages/web/src/main.tsx": {

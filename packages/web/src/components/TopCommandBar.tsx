@@ -2,12 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Film,
   Image as ImageIcon,
   Loader2,
   Trash2,
 } from 'lucide-react';
 import type { HealthResponse, TargetRecord } from '@ars/core/types';
-import { extractWorkspaceName, formatPortReadout } from '../lib/labels';
+import {
+  extractWorkspaceName,
+  formatPortReadout,
+  formatVideoDurationShort,
+} from '../lib/labels';
 import type { AnnotationMode, StageSelection } from '../types/workbench';
 
 export interface TopCommandBarProps {
@@ -16,6 +21,7 @@ export interface TopCommandBarProps {
   selection: StageSelection;
   onSelectStage: (next: StageSelection) => void;
   onDeleteImageTarget: (target: TargetRecord) => void;
+  onDeleteVideoTarget: (target: TargetRecord) => void;
   onOpenUploadModal: () => void;
   onUpdateTargetUrl: (nextUrl: string | null) => Promise<void>;
   annotationMode: AnnotationMode;
@@ -34,6 +40,7 @@ export function TopCommandBar({
   selection,
   onSelectStage,
   onDeleteImageTarget,
+  onDeleteVideoTarget,
   onOpenUploadModal,
   onUpdateTargetUrl,
   annotationMode,
@@ -51,15 +58,17 @@ export function TopCommandBar({
   const [copiedJustNow, setCopiedJustNow] = useState(false);
   const [copyMenuOpen, setCopyMenuOpen] = useState(false);
   const [designMenuOpen, setDesignMenuOpen] = useState(false);
+  const [videoMenuOpen, setVideoMenuOpen] = useState(false);
   const copyMenuRef = useRef<HTMLDivElement | null>(null);
   const designMenuRef = useRef<HTMLDivElement | null>(null);
+  const videoMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setUrlInput(health?.targetUrl ?? '');
   }, [health?.targetUrl]);
 
   useEffect(() => {
-    if (!copyMenuOpen && !designMenuOpen) return;
+    if (!copyMenuOpen && !designMenuOpen && !videoMenuOpen) return;
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
       if (
@@ -76,12 +85,20 @@ export function TopCommandBar({
       ) {
         setDesignMenuOpen(false);
       }
+      if (
+        videoMenuOpen &&
+        videoMenuRef.current &&
+        !videoMenuRef.current.contains(target)
+      ) {
+        setVideoMenuOpen(false);
+      }
     };
     window.addEventListener('mousedown', handleClickOutside);
     return () => window.removeEventListener('mousedown', handleClickOutside);
-  }, [copyMenuOpen, designMenuOpen]);
+  }, [copyMenuOpen, designMenuOpen, videoMenuOpen]);
 
   const imageTargets = targets.filter((t) => t.kind === 'image');
+  const videoTargets = targets.filter((t) => t.kind === 'video');
   const workspaceName = health
     ? extractWorkspaceName(health.workspacePath)
     : '未命名工作区';
@@ -147,6 +164,26 @@ export function TopCommandBar({
       ? imageTargets.find((t) => t.id === selection.targetId) ?? null
       : null;
 
+  const activeVideoTarget =
+    selection.kind === 'video'
+      ? videoTargets.find((t) => t.id === selection.targetId) ?? null
+      : null;
+
+  const elementToolLabel =
+    selection.kind === 'video' ? '画面打点' : '点选元素';
+  const elementToolTitle =
+    selection.kind === 'video'
+      ? '画面打点 (快捷键 C)'
+      : selection.kind === 'image'
+        ? '图片打点 (快捷键 C)'
+        : '点选元素 (快捷键 C)';
+  const regionToolLabel =
+    selection.kind === 'video' ? '框选画面' : '框选区域';
+  const regionToolTitle =
+    selection.kind === 'video'
+      ? '框选画面 (快捷键 R)'
+      : '框选区域 (快捷键 R)';
+
   return (
     <header className="h-[54px] flex items-center justify-between gap-2.5 min-[1400px]:gap-3.5 px-3.5 min-[1400px]:px-[18px] bg-[#111111] border-b border-[#222222] z-30 min-w-0">
       {/* Left: Brand Mark + Divider + Workspace Badge */}
@@ -193,6 +230,7 @@ export function TopCommandBar({
             aria-selected={selection.kind === 'web'}
             onClick={() => {
               setDesignMenuOpen(false);
+              setVideoMenuOpen(false);
               onSelectStage({ kind: 'web' });
             }}
             className={`ars-seg-btn !px-2 min-[1400px]:!px-2.5 ${selection.kind === 'web' ? 'active' : ''}`}
@@ -206,6 +244,7 @@ export function TopCommandBar({
               role="tab"
               aria-selected={selection.kind === 'image'}
               onClick={() => {
+                setVideoMenuOpen(false);
                 if (imageTargets.length === 0) {
                   onSelectStage({ kind: 'image', targetId: '' });
                   setDesignMenuOpen(false);
@@ -311,6 +350,118 @@ export function TopCommandBar({
             <span className="hidden min-[1340px]:inline 2xl:hidden">上传设计图</span>
             <span className="min-[1340px]:hidden">上传</span>
           </button>
+
+          <div ref={videoMenuRef} className="relative">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selection.kind === 'video'}
+              onClick={() => {
+                setDesignMenuOpen(false);
+                if (videoTargets.length === 0) {
+                  onSelectStage({ kind: 'video', targetId: '' });
+                  setVideoMenuOpen(false);
+                } else if (selection.kind !== 'video') {
+                  onSelectStage({ kind: 'video', targetId: videoTargets[0]!.id });
+                  setVideoMenuOpen(false);
+                } else {
+                  setVideoMenuOpen((prev) => !prev);
+                }
+              }}
+              title={
+                activeVideoTarget
+                  ? `当前视频：${activeVideoTarget.title}`
+                  : '查看已导入视频列表'
+              }
+              className={`ars-seg-btn !px-2 min-[1400px]:!px-2.5 ${selection.kind === 'video' ? 'active' : ''}`}
+            >
+              <Film className="w-3.5 h-3.5 shrink-0 text-[#888888]" />
+              <span className="max-w-[92px] truncate">
+                {activeVideoTarget ? activeVideoTarget.title : '视频列表'}
+              </span>
+              {videoTargets.length > 0 && (
+                <span className="text-[10px] text-[#777777] ars-font-dot">
+                  {videoTargets.length}
+                </span>
+              )}
+              {videoTargets.length > 0 && (
+                <span
+                  role="button"
+                  tabIndex={-1}
+                  aria-label="展开视频列表"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setDesignMenuOpen(false);
+                    setVideoMenuOpen((prev) => !prev);
+                  }}
+                  className="inline-flex items-center"
+                >
+                  <ChevronDown className="w-3 h-3 text-[#888888]" />
+                </span>
+              )}
+            </button>
+
+            {videoMenuOpen && videoTargets.length > 0 && (
+              <div className="absolute left-0 top-full mt-1.5 w-[276px] rounded-[8px] border border-[#555555] bg-[#111111] py-1 z-50 ars-popover-in">
+                <div className="px-2.5 py-1.5 border-b border-[#222222] text-[10px] text-[#888888] flex items-center justify-between">
+                  <span>视频审阅产物</span>
+                  <span className="ars-font-dot text-[#777777]">
+                    {videoTargets.length} 条
+                  </span>
+                </div>
+                <div className="max-h-[260px] overflow-y-auto py-1">
+                  {videoTargets.map((target) => {
+                    const active =
+                      selection.kind === 'video' &&
+                      selection.targetId === target.id;
+                    const durationText =
+                      target.meta?.kind === 'video' && target.meta.durationMs != null
+                        ? formatVideoDurationShort(target.meta.durationMs)
+                        : null;
+                    return (
+                      <div
+                        key={target.id}
+                        className={`group flex items-center justify-between gap-1 px-2 py-1 mx-1 rounded-[4px] transition-colors ${
+                          active
+                            ? 'bg-[#252525] text-[#ffffff]'
+                            : 'text-[#f5f5f5] hover:bg-[#252525]/60'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectStage({ kind: 'video', targetId: target.id });
+                            setVideoMenuOpen(false);
+                          }}
+                          className="flex items-center gap-2 min-w-0 flex-1 text-left py-0.5 text-[12px]"
+                        >
+                          <Film className="w-3.5 h-3.5 text-[#888888] shrink-0" />
+                          <span className="truncate flex-1">{target.title}</span>
+                          {durationText && (
+                            <span className="ars-font-dot text-[10px] text-[#777777] shrink-0">
+                              {durationText}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onDeleteVideoTarget(target);
+                          }}
+                          title={`删除视频 ${target.title}`}
+                          aria-label={`删除视频 ${target.title}`}
+                          className="p-1 rounded-[3px] text-[#777777] hover:text-[#f3b2b2] transition-colors shrink-0"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Target URL Address Bar & Live Proxy Status */}
@@ -375,14 +526,10 @@ export function TopCommandBar({
             onClick={() =>
               onChangeMode(annotationMode === 'element' ? 'off' : 'element')
             }
-            title={
-              selection.kind === 'web'
-                ? '点选元素 (快捷键 C)'
-                : '图片打点 (快捷键 C)'
-            }
+            title={elementToolTitle}
             className={`ars-seg-btn !px-2 min-[1400px]:!px-2.5 ${annotationMode === 'element' ? 'active' : ''}`}
           >
-            <span>点选元素</span>
+            <span>{elementToolLabel}</span>
             <span className="ars-kbd hidden min-[1380px]:inline">C</span>
           </button>
 
@@ -391,10 +538,10 @@ export function TopCommandBar({
             onClick={() =>
               onChangeMode(annotationMode === 'region' ? 'off' : 'region')
             }
-            title="框选区域 (快捷键 R)"
+            title={regionToolTitle}
             className={`ars-seg-btn !px-2 min-[1400px]:!px-2.5 ${annotationMode === 'region' ? 'active' : ''}`}
           >
-            <span>框选区域</span>
+            <span>{regionToolLabel}</span>
             <span className="ars-kbd hidden min-[1380px]:inline">R</span>
           </button>
 

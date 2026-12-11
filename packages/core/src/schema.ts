@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -12,13 +13,15 @@ import type {
   RemarkSeverity,
   RemarkStatus,
   TargetKind,
+  VideoMarkerCreator,
+  VideoMarkerKind,
 } from './types.js';
 
 export const metaTable = sqliteTable('meta', {
   id: integer('id').primaryKey(),
   workspacePath: text('workspace_path').notNull(),
   targetUrl: text('target_url'),
-  schemaVersion: integer('schema_version').notNull().default(1),
+  schemaVersion: integer('schema_version').notNull().default(2),
   createdAt: text('created_at').notNull(),
 });
 
@@ -92,10 +95,63 @@ export const attachmentsTable = sqliteTable(
   (table) => [index('idx_attachments_remark_id').on(table.remarkId)],
 );
 
+export const videoSegmentsTable = sqliteTable(
+  'video_segments',
+  {
+    id: text('id').primaryKey(),
+    targetId: text('target_id')
+      .notNull()
+      .references(() => targetsTable.id, { onDelete: 'cascade' }),
+    seqNo: integer('seq_no').notNull(),
+    startMs: integer('start_ms').notNull(),
+    endMs: integer('end_ms').notNull(),
+    startFrame: integer('start_frame'),
+    endFrame: integer('end_frame'),
+    speaker: text('speaker'),
+    originalText: text('original_text').notNull(),
+    editedText: text('edited_text'),
+    approved: integer('approved').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_video_segments_target_seq').on(table.targetId, table.seqNo),
+  ],
+);
+
+export const videoMarkersTable = sqliteTable(
+  'video_markers',
+  {
+    id: text('id').primaryKey(),
+    targetId: text('target_id')
+      .notNull()
+      .references(() => targetsTable.id, { onDelete: 'cascade' }),
+    kind: text('kind')
+      .$type<VideoMarkerKind>()
+      .notNull()
+      .default('highlight'),
+    label: text('label').notNull(),
+    summary: text('summary'),
+    timeMs: integer('time_ms').notNull(),
+    frame: integer('frame'),
+    xPct: real('x_pct'),
+    yPct: real('y_pct'),
+    createdBy: text('created_by')
+      .$type<VideoMarkerCreator>()
+      .notNull()
+      .default('agent'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_video_markers_target_time').on(table.targetId, table.timeMs),
+  ],
+);
+
 export const arsSchema = {
   meta: metaTable,
   counters: countersTable,
   targets: targetsTable,
   remarks: remarksTable,
   attachments: attachmentsTable,
+  videoSegments: videoSegmentsTable,
+  videoMarkers: videoMarkersTable,
 };
